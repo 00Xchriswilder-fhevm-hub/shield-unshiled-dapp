@@ -1,0 +1,19 @@
+# Netlify reads this file from the REPOSITORY ROOT (your GitHub repo root).
+# Your site had Base directory "/" with no build — so nothing produced frontend/dist.
+#
+# This sets base = "frontend" so `npm run build` runs inside frontend/ and publish = "dist"
+# means frontend/dist (Vite output).
+
+[build]
+  base = "frontend"
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "20"
+
+# SPA: real files in dist/ are served first; unknown paths get index.html
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
