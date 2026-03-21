@@ -296,40 +296,22 @@ function isNonZeroValue(value: string | undefined): boolean {
 }
 
 /**
- * Resolve a human-readable method label. Safe's hosted decoder often misses
- * `dataDecoded` on the list and has no ABI for confidential/Zama contracts.
+ * Resolve a human-readable method label for history rows.
+ *
+ * We do **not** call Safe Transaction Service `POST .../data-decoder/` here: it returns HTTP 404
+ * for unknown ABIs (Zama, custom tokens), which spams the browser console even when caught.
+ * The list response may already include `dataDecoded.method`; otherwise we decode locally with viem
+ * (known ABIs) or show the 4-byte selector.
  */
-async function resolveMultisigTxMethodLabel(
-  tx: {
-    data?: string;
-    dataDecoded?: { method?: string } | null;
-    to: string;
-    value?: string;
-  },
-  apiKit: SafeApiKit
-): Promise<string | null> {
+function resolveMultisigTxMethodLabel(tx: {
+  data?: string;
+  dataDecoded?: { method?: string } | null;
+  value?: string;
+}): string | null {
   const fromList = tx.dataDecoded?.method ?? null;
   if (fromList) return fromList;
 
   const data = normalizeMultisigTxData(tx.data);
-  const to = tx.to;
-
-  if (data && data.length > 2) {
-    if (to) {
-      try {
-        const decoded = await apiKit.decodeData(data, getAddress(to));
-        if (decoded.method) return decoded.method;
-      } catch {
-        /* Safe service has no ABI for this contract */
-      }
-    }
-    try {
-      const decoded = await apiKit.decodeData(data);
-      if (decoded.method) return decoded.method;
-    } catch {
-      /* ignore */
-    }
-  }
 
   if (data && data.length >= 10) {
     const local = tryDecodeMethodWithKnownAbis(data);
@@ -356,24 +338,18 @@ export async function fetchSafeMultisigTransactionHistory(
     ordering: '-modified',
   });
 
-  const rows = await Promise.all(
-    res.results.map(async (tx) => {
-      const methodLabel = await resolveMultisigTxMethodLabel(tx, apiKit);
-      return {
-        safeTxHash: tx.safeTxHash,
-        nonce: String(tx.nonce),
-        to: tx.to,
-        isExecuted: tx.isExecuted,
-        submissionDate: tx.submissionDate,
-        executionDate: tx.executionDate,
-        transactionHash: tx.transactionHash,
-        methodLabel,
-        confirmationsRequired: tx.confirmationsRequired,
-        confirmationCount: tx.confirmations?.length ?? 0,
-      };
-    })
-  );
-  return rows;
+  return res.results.map((tx) => ({
+    safeTxHash: tx.safeTxHash,
+    nonce: String(tx.nonce),
+    to: tx.to,
+    isExecuted: tx.isExecuted,
+    submissionDate: tx.submissionDate,
+    executionDate: tx.executionDate,
+    transactionHash: tx.transactionHash,
+    methodLabel: resolveMultisigTxMethodLabel(tx),
+    confirmationsRequired: tx.confirmationsRequired,
+    confirmationCount: tx.confirmations?.length ?? 0,
+  }));
 }
 
 function blockExplorerBaseUrl(chainId: number): string {

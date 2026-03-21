@@ -1,2 +1,4 @@
-# SPA fallback — Netlify, Cloudflare Pages, and similar static hosts
+# SPA fallback — Netlify & Cloudflare Pages serve existing files first, then this rule.
+# IMPORTANT: Publish the `dist` folder after `npm run build`, not the `frontend` source tree.
+# (Publishing source would load /src/main.tsx with wrong MIME type and break the app.)
 /*    /index.html   200
