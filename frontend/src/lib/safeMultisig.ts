@@ -1,0 +1,472 @@
+import Safe from '@safe-global/protocol-kit';
+import SafeApiKit from '@safe-global/api-kit';
+import type { SafeMultisigConfirmationResponse } from '@safe-global/types-kit';
+import { decodeFunctionData, getAddress, parseAbi } from 'viem';
+import type { Abi } from 'viem';
+import { ACL_ABI, CONF_TOKEN_ABI, FHEVM_MULTISIG_HELPER_ABI } from './contracts';
+
+function getEip1193(): unknown {
+  return (window as unknown as { ethereum?: unknown }).ethereum;
+}
+
+function getSafeApiKey(): string | undefined {
+  const k = import.meta.env.VITE_SAFE_API_KEY;
+  return typeof k === 'string' && k.trim() ? k.trim() : undefined;
+}
+
+export function hasSafeApiKey(): boolean {
+  return Boolean(getSafeApiKey());
+}
+
+function requireApiKey(): string {
+  const apiKey = getSafeApiKey();
+  if (!apiKey) {
+    throw new Error(
+      'Add VITE_SAFE_API_KEY to frontend/.env (free key: https://developer.safe.global/). Restart the dev server after saving.'
+    );
+  }
+  return apiKey;
+}
+
+function requireEthereum(): void {
+  if (typeof window === 'undefined' || !(window as unknown as { ethereum?: unknown }).ethereum) {
+    throw new Error('No wallet (EIP-1193 provider) found. Connect MetaMask or another browser wallet.');
+  }
+}
+
+function createApiKit(chainId: number): SafeApiKit {
+  return new SafeApiKit({
+    chainId: BigInt(chainId),
+    apiKey: requireApiKey(),
+  });
+}
+
+/** Persist Safe tx hash so co-owners on the same browser session can auto-load it. */
+export function storageKeySafeTxHash(chainId: number, safeAddress: string): string {
+  return `shield-unshield:safeTxHash:${chainId}:${safeAddress.toLowerCase()}`;
+}
+
+export function loadStoredSafeTxHash(chainId: number, safeAddress: string): string | null {
+  try {
+    return sessionStorage.getItem(storageKeySafeTxHash(chainId, safeAddress));
+  } catch {
+    return null;
+  }
+}
+
+export function saveStoredSafeTxHash(chainId: number, safeAddress: string, safeTxHash: string): void {
+  try {
+    sessionStorage.setItem(storageKeySafeTxHash(chainId, safeAddress), safeTxHash);
+  } catch {
+    /* ignore */
+  }
+}
+
+export function clearStoredSafeTxHash(chainId: number, safeAddress: string): void {
+  try {
+    sessionStorage.removeItem(storageKeySafeTxHash(chainId, safeAddress));
+  } catch {
+    /* ignore */
+  }
+}
+
+export type SafeInfoSummary = {
+  threshold: number;
+  ownerCount: number;
+  owners: string[];
+};
+
+/** On-chain Safe settings (threshold + owners) via Transaction Service. */
+export async function fetchSafeInfo(chainId: number, safeAddress: string): Promise<SafeInfoSummary> {
+  const apiKit = createApiKit(chainId);
+  const info = await apiKit.getSafeInfo(safeAddress);
+  return {
+    threshold: info.threshold,
+    ownerCount: info.owners.length,
+    owners: [...info.owners],
+  };
+}
+
+/** Safe contracts where `ownerAddress` is an owner (Safe Transaction Service index). Not every EOA appears — only Safes the service has indexed. */
+export async function fetchSafeAddressesForOwner(chainId: number, ownerAddress: string): Promise<string[]> {
+  const apiKit = createApiKit(chainId);
+  const res = await apiKit.getSafesByOwner(ownerAddress);
+  return res.safes ?? [];
+}
+
+export type SafeTxStatusSummary = {
+  confirmationCount: number;
+  confirmationsRequired: number;
+  remainingSignatures: number;
+  isExecuted: boolean;
+  isSuccessful: boolean | null;
+  executionTxHash: string | null;
+  confirmations: SafeMultisigConfirmationResponse[];
+  /** On-chain calldata for the Safe tx (e.g. confidential token transfer). */
+  calldata: `0x${string}` | null;
+  /** `to` of the inner call (confidential token contract). */
+  to: `0x${string}` | null;
+};
+
+/** Pending multisig tx matching exact calldata (for auto-fill when co-owner opens the app). */
+export async function findPendingSafeTxHashByCalldata(params: {
+  chainId: number;
+  safeAddress: string;
+  data: `0x${string}`;
+}): Promise<string | null> {
+  const apiKit = createApiKit(params.chainId);
+  const pending = await apiKit.getPendingTransactions(params.safeAddress, { limit: 50 });
+  const want = params.data.toLowerCase();
+  const match = pending.results.find((tx) => {
+    if (tx.isExecuted) return false;
+    const d = tx.data?.toLowerCase() ?? '';
+    return d === want;
+  });
+  return match?.safeTxHash ?? null;
+}
+
+export async function getSafeTransactionStatus(
+  chainId: number,
+  safeTxHash: string
+): Promise<SafeTxStatusSummary | null> {
+  try {
+    const apiKit = createApiKit(chainId);
+    const tx = await apiKit.getTransaction(safeTxHash);
+    const confirmationCount = tx.confirmations?.length ?? 0;
+    const confirmationsRequired = tx.confirmationsRequired;
+    const remainingSignatures = tx.isExecuted ? 0 : Math.max(0, confirmationsRequired - confirmationCount);
+    const rawData = tx.data;
+    const calldata =
+      typeof rawData === 'string' && rawData.startsWith('0x') && rawData.length > 2
+        ? (rawData as `0x${string}`)
+        : null;
+    let to: `0x${string}` | null = null;
+    if (tx.to) {
+      try {
+        to = getAddress(tx.to) as `0x${string}`;
+      } catch {
+        to = null;
+      }
+    }
+    return {
+      confirmationCount,
+      confirmationsRequired,
+      remainingSignatures,
+      isExecuted: tx.isExecuted,
+      isSuccessful: tx.isSuccessful,
+      executionTxHash: tx.transactionHash,
+      confirmations: tx.confirmations ?? [],
+      calldata,
+      to,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function addressHasConfirmed(
+  confirmations: SafeMultisigConfirmationResponse[],
+  address: string | undefined
+): boolean {
+  if (!address) return false;
+  const a = address.toLowerCase();
+  return confirmations.some((c) => c.owner.toLowerCase() === a);
+}
+
+/** Pending Safe txs (from Transaction Service) where `signerAddress` has not yet confirmed. Not on-chain — reads Safe’s indexer API. */
+export type PendingTxNeedingSignature = {
+  safeTxHash: string;
+  nonce?: number;
+  to: string;
+  confirmationCount: number;
+  confirmationsRequired: number;
+};
+
+export async function getPendingTransactionsNeedingSignature(params: {
+  chainId: number;
+  safeAddress: string;
+  signerAddress: string;
+}): Promise<PendingTxNeedingSignature[]> {
+  const apiKit = createApiKit(params.chainId);
+  const pending = await apiKit.getPendingTransactions(params.safeAddress, { limit: 50 });
+  const out: PendingTxNeedingSignature[] = [];
+  for (const tx of pending.results) {
+    if (tx.isExecuted) continue;
+    const confirmations = tx.confirmations ?? [];
+    if (addressHasConfirmed(confirmations, params.signerAddress)) continue;
+    out.push({
+      safeTxHash: tx.safeTxHash,
+      nonce: typeof tx.nonce === 'number' ? tx.nonce : undefined,
+      to: tx.to,
+      confirmationCount: confirmations.length,
+      confirmationsRequired: tx.confirmationsRequired,
+    });
+  }
+  return out;
+}
+
+function pendingTxNonce(tx: { nonce?: unknown }): number {
+  const n = tx.nonce;
+  if (typeof n === 'number' && !Number.isNaN(n)) return n;
+  if (typeof n === 'string') {
+    const p = parseInt(n, 10);
+    return Number.isNaN(p) ? 0 : p;
+  }
+  return 0;
+}
+
+/**
+ * Best Safe tx hash to focus for this wallet: first pending tx that still needs this owner's signature;
+ * otherwise the lowest-nonce non-executed tx (covers "already signed, waiting to execute or for others").
+ */
+export async function fetchBestPendingSafeTxHashForWallet(params: {
+  chainId: number;
+  safeAddress: string;
+  signerAddress: string;
+}): Promise<string | null> {
+  const apiKit = createApiKit(params.chainId);
+  const pending = await apiKit.getPendingTransactions(params.safeAddress, { limit: 50 });
+  const list = pending.results.filter((tx) => !tx.isExecuted);
+  if (list.length === 0) return null;
+
+  const needingSig = list
+    .filter((tx) => !addressHasConfirmed(tx.confirmations ?? [], params.signerAddress))
+    .sort((a, b) => pendingTxNonce(a) - pendingTxNonce(b));
+  if (needingSig.length > 0) {
+    return needingSig[0].safeTxHash;
+  }
+
+  const sorted = [...list].sort((a, b) => pendingTxNonce(a) - pendingTxNonce(b));
+  return sorted[0]?.safeTxHash ?? null;
+}
+
+export type SafeMultisigHistoryItem = {
+  safeTxHash: string;
+  nonce: string;
+  to: string;
+  isExecuted: boolean;
+  submissionDate: string;
+  executionDate: string | null;
+  transactionHash: string | null;
+  /** Function name when known; first 4 bytes (0x…) if unknown calldata; null if nothing to show. */
+  methodLabel: string | null;
+  confirmationsRequired: number;
+  confirmationCount: number;
+};
+
+/**
+ * ABIs for contracts this app uses. Safe Transaction Service often cannot decode custom/Zama
+ * contracts (404 / empty method) — we match calldata locally like Etherscan.
+ */
+const HISTORY_LOCAL_DECODE_ABIS: Abi[] = [
+  CONF_TOKEN_ABI,
+  ACL_ABI,
+  FHEVM_MULTISIG_HELPER_ABI,
+  parseAbi([
+    'function transfer(address to, uint256 amount)',
+    'function transferFrom(address from, address to, uint256 amount)',
+  ]),
+];
+
+function normalizeMultisigTxData(raw: string | undefined): `0x${string}` | undefined {
+  if (!raw || raw === '0x') return undefined;
+  const d = raw.startsWith('0x') ? raw : `0x${raw}`;
+  return d.length >= 10 ? (d as `0x${string}`) : undefined;
+}
+
+function tryDecodeMethodWithKnownAbis(data: `0x${string}`): string | null {
+  if (data.length < 10) return null;
+  for (const abi of HISTORY_LOCAL_DECODE_ABIS) {
+    try {
+      return decodeFunctionData({ abi, data }).functionName;
+    } catch {
+      /* try next ABI */
+    }
+  }
+  return null;
+}
+
+function isNonZeroValue(value: string | undefined): boolean {
+  if (value === undefined || value === null) return false;
+  try {
+    return BigInt(value) > 0n;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Resolve a human-readable method label. Safe's hosted decoder often misses
+ * `dataDecoded` on the list and has no ABI for confidential/Zama contracts.
+ */
+async function resolveMultisigTxMethodLabel(
+  tx: {
+    data?: string;
+    dataDecoded?: { method?: string } | null;
+    to: string;
+    value?: string;
+  },
+  apiKit: SafeApiKit
+): Promise<string | null> {
+  const fromList = tx.dataDecoded?.method ?? null;
+  if (fromList) return fromList;
+
+  const data = normalizeMultisigTxData(tx.data);
+  const to = tx.to;
+
+  if (data && data.length > 2) {
+    if (to) {
+      try {
+        const decoded = await apiKit.decodeData(data, getAddress(to));
+        if (decoded.method) return decoded.method;
+      } catch {
+        /* Safe service has no ABI for this contract */
+      }
+    }
+    try {
+      const decoded = await apiKit.decodeData(data);
+      if (decoded.method) return decoded.method;
+    } catch {
+      /* ignore */
+    }
+  }
+
+  if (data && data.length >= 10) {
+    const local = tryDecodeMethodWithKnownAbis(data);
+    if (local) return local;
+    return data.slice(0, 10);
+  }
+
+  if (isNonZeroValue(tx.value)) {
+    return 'ETH transfer';
+  }
+
+  return null;
+}
+
+/** Recent multisig txs for a Safe from the Transaction Service (newest first). */
+export async function fetchSafeMultisigTransactionHistory(
+  chainId: number,
+  safeAddress: string,
+  limit = 25
+): Promise<SafeMultisigHistoryItem[]> {
+  const apiKit = createApiKit(chainId);
+  const res = await apiKit.getMultisigTransactions(safeAddress, {
+    limit,
+    ordering: '-modified',
+  });
+
+  const rows = await Promise.all(
+    res.results.map(async (tx) => {
+      const methodLabel = await resolveMultisigTxMethodLabel(tx, apiKit);
+      return {
+        safeTxHash: tx.safeTxHash,
+        nonce: String(tx.nonce),
+        to: tx.to,
+        isExecuted: tx.isExecuted,
+        submissionDate: tx.submissionDate,
+        executionDate: tx.executionDate,
+        transactionHash: tx.transactionHash,
+        methodLabel,
+        confirmationsRequired: tx.confirmationsRequired,
+        confirmationCount: tx.confirmations?.length ?? 0,
+      };
+    })
+  );
+  return rows;
+}
+
+function blockExplorerBaseUrl(chainId: number): string {
+  if (chainId === 11155111) return 'https://sepolia.etherscan.io';
+  if (chainId === 1) return 'https://etherscan.io';
+  return 'https://etherscan.io';
+}
+
+/**
+ * Block explorer link for a Safe history row. Uses the on-chain execution tx when present;
+ * otherwise the Safe contract (pending txs have no chain tx hash).
+ * Safe web URLs like `safe=eth:11155111:...` often fail to load; Etherscan is reliable.
+ */
+export function blockExplorerSafeMultisigHistoryUrl(
+  chainId: number,
+  safeAddress: string,
+  row: { isExecuted: boolean; transactionHash: string | null | undefined }
+): string {
+  const safe = safeAddress.startsWith('0x') ? safeAddress : `0x${safeAddress}`;
+  const base = blockExplorerBaseUrl(chainId);
+  const raw = row.transactionHash;
+  if (row.isExecuted && raw && /^0x[0-9a-fA-F]{64}$/.test(raw.startsWith('0x') ? raw : `0x${raw}`)) {
+    const tx = raw.startsWith('0x') ? raw : `0x${raw}`;
+    return `${base}/tx/${tx}`;
+  }
+  return `${base}/address/${safe}`;
+}
+
+export async function proposeSafeTransaction(params: {
+  chainId: number;
+  safeAddress: `0x${string}`;
+  to: `0x${string}`;
+  data: `0x${string}`;
+  senderAddress: `0x${string}`;
+}): Promise<{ safeTxHash: string }> {
+  requireEthereum();
+  requireApiKey();
+  const protocolKit = await Safe.init({
+    provider: getEip1193() as never,
+    signer: params.senderAddress,
+    safeAddress: params.safeAddress,
+  });
+  const safeTransaction = await protocolKit.createTransaction({
+    transactions: [{ to: params.to, data: params.data, value: '0' }],
+  });
+  const safeTxHash = await protocolKit.getTransactionHash(safeTransaction);
+  const signature = await protocolKit.signHash(safeTxHash);
+  const apiKit = createApiKit(params.chainId);
+  await apiKit.proposeTransaction({
+    safeAddress: params.safeAddress,
+    safeTransactionData: safeTransaction.data,
+    safeTxHash,
+    senderAddress: params.senderAddress,
+    senderSignature: signature.data,
+    origin: 'shield-unshield-dapp',
+  });
+  return { safeTxHash };
+}
+
+export async function confirmSafeTransaction(params: {
+  chainId: number;
+  safeAddress: `0x${string}`;
+  safeTxHash: string;
+  signerAddress: `0x${string}`;
+}): Promise<void> {
+  requireEthereum();
+  requireApiKey();
+  const protocolKit = await Safe.init({
+    provider: getEip1193() as never,
+    signer: params.signerAddress,
+    safeAddress: params.safeAddress,
+  });
+  const signature = await protocolKit.signHash(params.safeTxHash);
+  const apiKit = createApiKit(params.chainId);
+  await apiKit.confirmTransaction(params.safeTxHash, signature.data);
+}
+
+export async function executeSafeTransaction(params: {
+  chainId: number;
+  safeAddress: `0x${string}`;
+  safeTxHash: string;
+  signerAddress: `0x${string}`;
+}): Promise<{ hash: string }> {
+  requireEthereum();
+  requireApiKey();
+  const apiKit = createApiKit(params.chainId);
+  const serviceTx = await apiKit.getTransaction(params.safeTxHash);
+  const protocolKit = await Safe.init({
+    provider: getEip1193() as never,
+    signer: params.signerAddress,
+    safeAddress: params.safeAddress,
+  });
+  const safeTx = await protocolKit.toSafeTransactionType(serviceTx);
+  const result = await protocolKit.executeTransaction(safeTx);
+  return { hash: result.hash };
+}

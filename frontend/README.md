@@ -1,5 +1,9 @@
 # Shield / Unshield dApp
 
+The **canonical documentation** for this repository (scaffold instructions, merged developer guide, repo and `frontend/src` layout) is **[`../README.md`](../README.md)** at the monorepo root. This file remains a copy of the in-app developer guide for anyone browsing from the `frontend/` folder only.
+
+---
+
 A reference dApp for the **Zama ecosystem**: wrap and unwrap **USDC ↔ cUSDC** and **USDT ↔ cUSDT**, and **transfer** confidential tokens. Supports **Ethereum Mainnet** and **Sepolia** testnet. Built on **ERC-7984** (confidential token standard) and **@zama-fhe/relayer-sdk v0.4.1** (Relayer V2 routes). Use it as a foundation or guide when implementing confidential tokens in your own project.
 
 ---
@@ -152,6 +156,7 @@ If your multisig is **not** a Safe (e.g. another contract), select **Custom owne
 | `VITE_MAINNET_FHEVM_MULTISIG_HELPER` | No | Default: Zama’s mainnet helper. Used when `VITE_MAINNET=true`. |
 | `VITE_SEPOLIA_ACL_PROXY` | No | Default: Sepolia ACL **proxy** (the address you call for `allow`). |
 | `VITE_MAINNET_ACL_PROXY` | Yes for multisig on **mainnet** | Mainnet ACL proxy; multisig + ACL UI needs this when not on Sepolia. |
+| `VITE_SAFE_API_KEY` | Yes for **in-app** Safe Propose / Sign / Execute | Free key from [developer.safe.global](https://developer.safe.global/). Without it, use copy-calldata + **Open Safe (backup)**. |
 
 ---
 
@@ -160,7 +165,7 @@ If your multisig is **not** a Safe (e.g. another contract), select **Custom owne
 - **Wrap (shield):** USDC → cUSDC, USDT → cUSDT (approve + one tx).
 - **Unwrap (unshield):** cUSDC → USDC, cUSDT → USDT (two-step: unwrap tx → relayer proof → finalizeUnwrap tx).
 - **Transfer:** Send cUSDC or cUSDT confidentially (one tx).
-- **Multisig:** Prepare Zama helper + ACL steps and Safe calldata for confidential transfer from a Safe (`/multisig`).
+- **Multisig:** Zama helper + ACL + **optional** Safe Transaction Service (`/multisig`): **Propose**, **Sign**, **Execute** with `VITE_SAFE_API_KEY`, or manual Safe UI via backup link.
 
 ---
 
