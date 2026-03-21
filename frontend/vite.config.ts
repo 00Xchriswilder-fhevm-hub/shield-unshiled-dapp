@@ -1,10 +1,26 @@
+import fs from 'fs'
+import path from 'path'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
-import path from 'path'
+
+/** GitHub Pages (and similar) serve 404.html for unknown paths — copy SPA shell so refresh works. */
+function spaFallback404(): import('vite').Plugin {
+  return {
+    name: 'spa-fallback-404',
+    closeBundle() {
+      const dist = path.resolve(__dirname, 'dist')
+      const indexHtml = path.join(dist, 'index.html')
+      const notFoundHtml = path.join(dist, '404.html')
+      if (fs.existsSync(indexHtml)) {
+        fs.copyFileSync(indexHtml, notFoundHtml)
+      }
+    },
+  }
+}
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), spaFallback404()],
   optimizeDeps: {
     include: ['es-errors', 'call-bound', 'is-typed-array'],
     exclude: ['lucide-react'],
