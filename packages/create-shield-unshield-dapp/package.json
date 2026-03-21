@@ -1,0 +1,26 @@
+{
+  "name": "create-shield-unshield-dapp",
+  "version": "1.0.6",
+  "description": "Scaffold a Shield/Unshield dApp for USDC/cUSDC and USDT/cUSDT (wrap, unwrap, confidential transfer)",
+  "type": "commonjs",
+  "bin": {
+    "create-shield-unshield-dapp": "bin/cli.js"
+  },
+  "files": [
+    "bin",
+    "template"
+  ],
+  "scripts": {
+    "copy-template": "node scripts/copy-template.js"
+  },
+  "keywords": [
+    "shield",
+    "unshield",
+    "confidential",
+    "usdc",
+    "usdt",
+    "erc-7984",
+    "zama"
+  ],
+  "license": "MIT"
+}

@@ -1,0 +1,46 @@
+{
+  "name": "@cusdt/shield-unshield-sdk",
+  "version": "0.0.1",
+  "description": "SDK for shielding, unshielding, and confidential transfers with cUSDC/cUSDT and ERC-7984 tokens.",
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.cjs",
+      "types": "./dist/index.d.ts"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsup src/index.ts --format cjs,esm --dts",
+    "dev": "tsup src/index.ts --format cjs,esm --dts --watch",
+    "test": "echo \"No tests yet\""
+  },
+  "keywords": [
+    "shield",
+    "unshield",
+    "wrap",
+    "unwrap",
+    "confidential",
+    "erc-7984",
+    "usdc",
+    "usdt",
+    "fhevm",
+    "zama"
+  ],
+  "license": "MIT",
+  "peerDependencies": {
+    "viem": "^2.43.2"
+  },
+  "devDependencies": {
+    "tsup": "^8.0.0",
+    "typescript": "^5.4.0",
+    "viem": "^2.43.2"
+  }
+}
+

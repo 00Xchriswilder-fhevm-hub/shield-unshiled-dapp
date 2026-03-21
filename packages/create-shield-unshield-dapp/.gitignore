@@ -1,0 +1,3 @@
+# Test output when running the CLI from this directory (e.g. node bin/cli.js test-app)
+shield-unshield-app
+test-scaffold
