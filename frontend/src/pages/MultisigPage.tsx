@@ -1632,15 +1632,12 @@ export function MultisigPage() {
                           </Button>
                         </div>
                         <Input
-                          label="Safe tx hash (after Propose, paste from Safe, or auto-filled)"
+                          label="Safe tx hash (auto-filled when you Propose or when we detect a pending tx)"
                           placeholder="0x…"
                           value={safeTxHashInput}
                           onChange={(e) => setSafeTxHashInput(e.target.value)}
                           className="font-mono text-xs"
                         />
-                        <p className="text-[10px] text-[var(--color-text-tertiary)] leading-relaxed">
-                          The hash is saved in this browser session for this Safe. Co-owners on the same machine get it automatically; otherwise share the hash or open the app with the same recipient + calldata so we can match a pending transaction.
-                        </p>
                       </div>
                     )}
                   </div>
