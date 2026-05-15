@@ -7,16 +7,17 @@ interface CardProps extends React.HTMLAttributes<HTMLDivElement> {
 }
 
 export function Card({ className, variant = 'default', padding = 'md', ...props }: CardProps) {
-  const base = 'rounded-xl transition-all duration-200';
+  const base = 'rounded-none transition-all duration-200';
   const variants: Record<string, string> = {
-    default: 'bg-white border border-[var(--color-border-light)] shadow-sm',
-    elevated: 'bg-white border border-[var(--color-border-light)] shadow-sm hover:shadow-md',
-    bordered: 'bg-white border-2 border-[var(--color-border-light)]',
+    default: 'bg-[var(--color-bg-white)] border border-[var(--color-border-light)] shadow-[var(--shadow-md)]',
+    elevated:
+      'bg-[var(--color-bg-white)] border border-[var(--color-border-light)] shadow-[var(--shadow-md)] hover:shadow-[var(--shadow-lg)]',
+    bordered: 'bg-[var(--color-bg-white)] border border-[var(--color-border-light)] shadow-[var(--shadow-sm)]',
   };
   const paddings: Record<string, string> = {
     sm: 'p-4',
-    md: 'p-6',
-    lg: 'p-8',
+    md: 'p-5',
+    lg: 'p-7',
   };
   return <div className={cn(base, variants[variant], paddings[padding], className)} {...props} />;
 }

@@ -3,7 +3,22 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Shield / Unshield dApp</title>
+    <title>Confidential Safe · ERC-7984</title>
+    <script>
+      (function () {
+        try {
+          var k = 'shield-unshield:theme-mode';
+          var s = localStorage.getItem(k);
+          var prefersDark =
+            window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          var mode = s === 'dark' ? 'dark' : s === 'light' ? 'light' : prefersDark ? 'dark' : 'light';
+          var root = document.documentElement;
+          root.setAttribute('data-theme', mode);
+          root.style.colorScheme = mode === 'dark' ? 'dark' : 'light';
+          root.classList.toggle('dark', mode === 'dark');
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

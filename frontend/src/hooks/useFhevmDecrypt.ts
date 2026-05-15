@@ -5,6 +5,7 @@
 import { useCallback, useState } from 'react';
 import { useAccount, useSignTypedData } from 'wagmi';
 import { useFhevm } from '../providers/useFhevmContext';
+import { USER_DECRYPT_DELEGATION_DAYS } from '../lib/fhevmUserDecrypt';
 
 export function useFhevmDecrypt() {
   const { instance, isReady, error } = useFhevm();
@@ -26,7 +27,7 @@ export function useFhevmDecrypt() {
         const keypair = instance.generateKeypair();
         const handleContractPairs = [{ handle, contractAddress }];
         const startTimestamp = Math.floor(Date.now() / 1000);
-        const durationDays = 10;
+        const durationDays = USER_DECRYPT_DELEGATION_DAYS;
         const contractAddresses = [contractAddress];
         const eip712 = instance.createEIP712(
           keypair.publicKey,

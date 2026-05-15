@@ -1,24 +1,21 @@
 import React, { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Toaster } from 'react-hot-toast';
+import { ThemeProvider } from './theme/ThemeProvider';
 import { WalletProvider } from './providers/WalletProvider';
 import { FhevmProvider } from './providers/FhevmProvider';
+import { ThemedToaster } from './components/ThemedToaster';
 import './index.css';
 import App from './App';
 
 createRoot(document.getElementById('root') as HTMLElement).render(
   <StrictMode>
-    <WalletProvider>
-      <FhevmProvider>
-        <App />
-        <Toaster
-          position="top-right"
-          toastOptions={{
-            duration: 4000,
-            style: { background: '#FF8C00', color: '#fff' },
-          }}
-        />
-      </FhevmProvider>
-    </WalletProvider>
+    <ThemeProvider>
+      <WalletProvider>
+        <FhevmProvider>
+          <App />
+          <ThemedToaster />
+        </FhevmProvider>
+      </WalletProvider>
+    </ThemeProvider>
   </StrictMode>
 );

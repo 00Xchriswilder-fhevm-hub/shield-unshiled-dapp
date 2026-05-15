@@ -1,9 +1,9 @@
 import Safe from '@safe-global/protocol-kit';
 import SafeApiKit from '@safe-global/api-kit';
 import type { SafeMultisigConfirmationResponse } from '@safe-global/types-kit';
-import { decodeFunctionData, getAddress, parseAbi } from 'viem';
+import { decodeFunctionData, encodeFunctionData, getAddress, parseAbi } from 'viem';
 import type { Abi } from 'viem';
-import { ACL_ABI, CONF_TOKEN_ABI, FHEVM_MULTISIG_HELPER_ABI } from './contracts';
+import { ACL_ABI, CONF_TOKEN_ABI, FHEVM_MULTISIG_HELPER_ABI, getAclProxyForChainId } from './contracts';
 
 function getEip1193(): unknown {
   return (window as unknown as { ethereum?: unknown }).ethereum;
@@ -378,6 +378,20 @@ export function blockExplorerSafeMultisigHistoryUrl(
   return `${base}/address/${safe}`;
 }
 
+/**
+ * Open a queued multisig tx in Safe{Wallet} web (same Transaction Service backend).
+ * Uses `safe=eth:<chainId>:<address>` like this app’s Tx Builder links.
+ */
+export function safeAppTransactionUrl(chainId: number, safeAddress: string, safeTxHash: string): string {
+  let safe: string;
+  try {
+    safe = getAddress(safeAddress);
+  } catch {
+    safe = safeAddress.startsWith('0x') ? safeAddress : `0x${safeAddress}`;
+  }
+  return `https://app.safe.global/transactions/tx?safe=eth:${chainId}:${safe}&id=${safeTxHash}`;
+}
+
 export async function proposeSafeTransaction(params: {
   chainId: number;
   safeAddress: `0x${string}`;
@@ -405,6 +419,64 @@ export async function proposeSafeTransaction(params: {
     senderAddress: params.senderAddress,
     senderSignature: signature.data,
     origin: 'shield-unshield-dapp',
+  });
+  return { safeTxHash };
+}
+
+/** `ACL.allow(balanceHandle, owner)` — grant each Safe owner EOA permission to user-decrypt `confidentialBalanceOf(Safe)` (Safe Wallet balance ACL flow). */
+function encodeAclAllowBalanceOwnerCalldata(handle: `0x${string}`, owner: `0x${string}`): `0x${string}` {
+  return encodeFunctionData({
+    abi: ACL_ABI,
+    functionName: 'allow',
+    args: [handle, owner],
+  });
+}
+
+/**
+ * Propose a Safe tx that calls ACL.allow(handle, owner) once per owner (batched by protocol-kit when needed).
+ * After execution, each owner can pass `isAllowed(handle, owner)` and use user-decrypt on the balance handle.
+ */
+export async function proposeBalanceAclAllowTransaction(params: {
+  chainId: number;
+  safeAddress: `0x${string}`;
+  balanceHandle: `0x${string}`;
+  senderAddress: `0x${string}`;
+}): Promise<{ safeTxHash: string }> {
+  requireEthereum();
+  requireApiKey();
+  const aclProxy = getAclProxyForChainId(params.chainId);
+  if (!aclProxy) {
+    throw new Error('ACL proxy is not configured for this chain (set env ACL proxy for mainnet / Sepolia).');
+  }
+  const info = await fetchSafeInfo(params.chainId, params.safeAddress);
+  const owners = info.owners.map((o) => getAddress(o) as `0x${string}`);
+  if (owners.length === 0) {
+    throw new Error('This Safe has no owners; cannot build ACL.allow calls.');
+  }
+
+  const protocolKit = await Safe.init({
+    provider: getEip1193() as never,
+    signer: params.senderAddress,
+    safeAddress: params.safeAddress,
+  });
+
+  const transactions = owners.map((owner) => ({
+    to: aclProxy,
+    data: encodeAclAllowBalanceOwnerCalldata(params.balanceHandle, owner),
+    value: '0',
+  }));
+
+  const safeTransaction = await protocolKit.createTransaction({ transactions });
+  const safeTxHash = await protocolKit.getTransactionHash(safeTransaction);
+  const signature = await protocolKit.signHash(safeTxHash);
+  const apiKit = createApiKit(params.chainId);
+  await apiKit.proposeTransaction({
+    safeAddress: params.safeAddress,
+    safeTransactionData: safeTransaction.data,
+    safeTxHash,
+    senderAddress: params.senderAddress,
+    senderSignature: signature.data,
+    origin: 'shield-unshield-dapp-balance-acl',
   });
   return { safeTxHash };
 }

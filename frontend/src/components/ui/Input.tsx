@@ -11,15 +11,15 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
   ({ className, label, hint, error, ...props }, ref) => (
     <div className="space-y-1.5">
       {label && (
-        <label className="block text-xs font-semibold text-[var(--color-text-secondary)] uppercase tracking-wide">
+        <label className="block text-[11px] font-semibold text-[var(--color-text-secondary)] uppercase tracking-wide">
           {label}
         </label>
       )}
       <input
         ref={ref}
         className={cn(
-          'w-full rounded-xl border bg-white px-4 py-2.5 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-tertiary)]',
-          'border-[var(--color-border-input)] focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]/20 focus:border-[var(--color-primary)]',
+          'w-full rounded-none border bg-[var(--color-bg-white)] px-3.5 py-2.5 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-tertiary)]',
+          'border-[var(--color-border-input)] shadow-[var(--shadow-sm)] focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]/20 focus:border-[var(--color-primary)]',
           error && 'border-[var(--color-error)]',
           className
         )}

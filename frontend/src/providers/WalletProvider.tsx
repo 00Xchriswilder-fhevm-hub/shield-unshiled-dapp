@@ -1,11 +1,17 @@
 'use client';
 
 import React from 'react';
-import { getDefaultConfig, RainbowKitProvider, lightTheme } from '@rainbow-me/rainbowkit';
+import {
+  getDefaultConfig,
+  RainbowKitProvider,
+  darkTheme,
+  lightTheme,
+} from '@rainbow-me/rainbowkit';
 import { WagmiProvider, http } from 'wagmi';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { mainnet, sepolia } from 'viem/chains';
-import { CHAIN, CHAIN_RPC_URL, getRpcUrlForChainId, MAINNET_CHAIN_ID, SEPOLIA_CHAIN_ID } from '../lib/contracts';
+import { getRpcUrlForChainId, MAINNET_CHAIN_ID, SEPOLIA_CHAIN_ID } from '../lib/contracts';
+import { useTheme } from '../theme/ThemeProvider';
 import '@rainbow-me/rainbowkit/styles.css';
 
 const queryClient = new QueryClient();
@@ -17,7 +23,7 @@ const mainnetRpc = getRpcUrlForChainId(MAINNET_CHAIN_ID);
 const sepoliaRpc = getRpcUrlForChainId(SEPOLIA_CHAIN_ID);
 
 const config = getDefaultConfig({
-  appName: 'Shield / Unshield dApp',
+  appName: 'Confidential Safe',
   projectId: WALLETCONNECT_PROJECT_ID,
   chains: [mainnet, sepolia],
   ssr: false,
@@ -31,23 +37,35 @@ interface WalletProviderProps {
   children: React.ReactNode;
 }
 
+const rainbowAccent = {
+  accentColor: '#FFD208',
+  accentColorForeground: '#000000',
+  borderRadius: 'large' as const,
+};
+
+function RainbowKitThemed({ children }: { children: React.ReactNode }) {
+  const { mode } = useTheme();
+  const theme = mode === 'dark' ? darkTheme(rainbowAccent) : lightTheme(rainbowAccent);
+
+  return (
+    <RainbowKitProvider
+      modalSize="compact"
+      theme={theme}
+      appInfo={{
+        appName: 'Confidential Safe',
+        learnMoreUrl: 'https://zama.org',
+      }}
+    >
+      {children}
+    </RainbowKitProvider>
+  );
+}
+
 export function WalletProvider({ children }: WalletProviderProps) {
   return (
     <WagmiProvider config={config}>
       <QueryClientProvider client={queryClient}>
-        <RainbowKitProvider
-          modalSize="compact"
-          theme={lightTheme({
-            accentColor: '#FF8C00',
-            accentColorForeground: 'white',
-          })}
-          appInfo={{
-            appName: 'Shield / Unshield dApp',
-            learnMoreUrl: 'https://zama.org',
-          }}
-        >
-          {children}
-        </RainbowKitProvider>
+        <RainbowKitThemed>{children}</RainbowKitThemed>
       </QueryClientProvider>
     </WagmiProvider>
   );

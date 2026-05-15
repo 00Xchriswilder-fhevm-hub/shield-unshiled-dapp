@@ -17,16 +17,18 @@ export function Button({
   ...props
 }: ButtonProps) {
   const base =
-    'relative inline-flex items-center justify-center font-bold rounded-xl transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed';
+    'relative inline-flex items-center justify-center rounded-none font-bold tracking-[0.015em] transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:opacity-55 disabled:cursor-not-allowed';
   const sizes: Record<string, string> = {
-    sm: 'px-3 py-1.5 text-xs gap-1.5',
-    md: 'px-5 py-2.5 text-sm gap-2',
-    lg: 'px-7 py-3.5 text-base gap-2.5',
+    sm: 'px-3 py-1.5 text-xs gap-1.5 h-8',
+    md: 'px-4 py-2 text-sm gap-2 h-10',
+    lg: 'px-6 py-3 text-base gap-2.5 h-12',
   };
   const variants: Record<string, string> = {
-    primary: 'bg-[var(--color-primary)] text-white shadow-lg hover:bg-orange-600 active:scale-[0.98] focus-visible:ring-[var(--color-primary)]',
-    secondary: 'border-2 border-[var(--color-border-light)] text-[var(--color-text-primary)] bg-white hover:bg-[#f4eee6] active:scale-[0.98] focus-visible:ring-[var(--color-primary)]',
-    ghost: 'text-[var(--color-text-primary)] hover:bg-[#f4eee6]',
+    primary:
+      'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm hover:brightness-[1.06] active:scale-[0.98] focus-visible:ring-[var(--color-primary)] border border-transparent',
+    secondary:
+      'border border-[var(--color-border-light)] text-[var(--color-text-primary)] bg-[var(--color-bg-white)] hover:bg-[var(--color-bg-light)] active:scale-[0.98] focus-visible:ring-[var(--color-primary)]',
+    ghost: 'text-[var(--color-text-primary)] hover:bg-[var(--color-bg-light)]',
     danger: 'bg-[var(--color-error)] text-white hover:bg-red-600 active:scale-[0.98]',
     success: 'bg-[var(--color-success)] text-white hover:bg-emerald-600 active:scale-[0.98]',
   };

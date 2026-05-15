@@ -1,51 +1,332 @@
+/* PayChain / Zama design tokens — sourced from github.com/patriciaOrtuno28/Paychain-On-Chain-Payroll/apps/web/app/[lang]/globals.css */
+
+@import url('https://fonts.googleapis.com/css2?family=Geist+Mono:wght@100..900&display=swap');
+
+@font-face {
+  font-family: 'Telegraf';
+  src: local('Telegraf');
+  font-display: swap;
+}
+
 @import "tailwindcss";
 
+/* ─── Zama brand primitives ─── */
 :root {
-  --color-primary: #FF8C00;
-  --color-primary-light: #FFB347;
-  --color-primary-dark: #CC7000;
-  --color-bg-white: #FFFFFF;
-  --color-bg-light: #f8f7f5;
-  --color-text-primary: #1d150c;
-  --color-text-secondary: #a17745;
-  --color-text-tertiary: #c4a882;
-  --color-text-on-primary: #FFFFFF;
-  --color-success: #10B981;
-  --color-warning: #F59E0B;
-  --color-error: #EF4444;
-  --color-info: #3B82F6;
-  --color-border-light: #eaddcd;
-  --color-border-input: #d4c4a8;
-  --color-border-focus: #FF8C00;
-  --color-success-bg: #ECFDF5;
-  --color-warning-bg: #FFFBEB;
-  --color-error-bg: #FEF2F2;
-  --color-info-bg: #EFF6FF;
-  --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
-  --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.07), 0 2px 4px -2px rgb(0 0 0 / 0.05);
-  --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.08), 0 4px 6px -4px rgb(0 0 0 / 0.04);
-  --shadow-xl: 0 20px 25px -5px rgb(0 0 0 / 0.08), 0 8px 10px -6px rgb(0 0 0 / 0.04);
-  --shadow-glow: 0 0 40px rgb(255 140 0 / 0.12);
+  --zama-yellow: #ffd208;
+  --zama-black: #000000;
+  --zama-dark-gray: #2d2d2d;
+  --zama-light-gray: #f4f4f4;
+  --zama-white: #ffffff;
 }
 
-/* Payroll-style gradient card header */
-.gradient-card-header {
-  background: linear-gradient(135deg, var(--color-primary) 0%, #f97316 50%, #d97706 100%);
+:root,
+html[data-theme='light'] {
+  color-scheme: light;
+
+  /* Paychain semantic (light) */
+  --background: var(--zama-light-gray);
+  --foreground: var(--zama-black);
+  --card: var(--zama-white);
+  --card-foreground: var(--zama-black);
+  --primary: var(--zama-yellow);
+  --primary-foreground: var(--zama-black);
+  --muted: var(--zama-light-gray);
+  --muted-foreground: #6b7280;
+  --border: #e5e7eb;
+  --input: #e5e7eb;
+  --ring: var(--zama-yellow);
+  --destructive: #ef4444;
+  --destructive-foreground: #991b1b;
+  --success-paychain: #10b981;
+  --radius: 0;
+
+  /* App compatibility layer (--color-* used across components) */
+  --color-primary: var(--primary);
+  --color-primary-light: #ffe166;
+  --color-primary-dark: #e2bb00;
+  --color-primary-ink: var(--zama-black);
+  --color-bg-white: var(--card);
+  --color-bg-light: var(--background);
+  --color-bg-sidebar: var(--zama-white);
+  --color-surface-accent: #fff8d1;
+  --color-mint: #fff3b0;
+  --color-text-primary: var(--foreground);
+  --color-text-secondary: #374151;
+  --color-text-tertiary: var(--muted-foreground);
+  --color-text-on-primary: var(--primary-foreground);
+  --color-success: var(--success-paychain);
+  --color-warning: var(--primary);
+  --color-error: var(--destructive);
+  --color-info: #0891b2;
+  --color-border-light: var(--border);
+  --color-border-input: var(--input);
+  --color-border-focus: var(--ring);
+  --color-success-bg: #ecfdf5;
+  --color-warning-bg: #fffbeb;
+  --color-error-bg: #fef2f2;
+  --color-info-bg: #f4f4f4;
+
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.06);
+  --shadow-md: 0 8px 20px -8px rgb(0 0 0 / 0.14), 0 2px 8px -4px rgb(0 0 0 / 0.06);
+  --shadow-lg: 0 18px 42px -18px rgb(0 0 0 / 0.18), 0 8px 16px -10px rgb(0 0 0 / 0.1);
+  --shadow-xl: 0 30px 64px -24px rgb(0 0 0 / 0.22), 0 14px 30px -18px rgb(0 0 0 / 0.14);
+  --shadow-glow: 0 0 0 1px rgb(255 210 8 / 0.28), 0 10px 30px rgb(255 210 8 / 0.22);
+  --shadow-premium: 0 24px 60px -26px rgb(0 0 0 / 0.25), 0 8px 18px -12px rgb(0 0 0 / 0.14);
+  --radius-premium: var(--radius);
 }
 
-html { scroll-behavior: smooth; }
+html[data-theme='dark'] {
+  color-scheme: dark;
+
+  --background: var(--zama-black);
+  --foreground: var(--zama-white);
+  --card: var(--zama-dark-gray);
+  --card-foreground: var(--zama-white);
+  --primary: var(--zama-yellow);
+  --primary-foreground: var(--zama-black);
+  --muted: var(--zama-dark-gray);
+  --muted-foreground: #9ca3af;
+  --border: var(--zama-dark-gray);
+  --input: var(--zama-dark-gray);
+  --ring: var(--zama-yellow);
+  --destructive: #ef4444;
+  --destructive-foreground: #fecaca;
+  --success-paychain: #10b981;
+
+  --color-primary: var(--primary);
+  --color-primary-light: #ffe166;
+  --color-primary-dark: #e2bb00;
+  --color-primary-ink: var(--zama-black);
+  --color-bg-white: var(--card);
+  --color-bg-light: var(--background);
+  --color-bg-sidebar: var(--zama-dark-gray);
+  --color-surface-accent: #413500;
+  --color-mint: #3a3000;
+  --color-text-primary: var(--foreground);
+  --color-text-secondary: #e5e7eb;
+  --color-text-tertiary: var(--muted-foreground);
+  --color-text-on-primary: var(--primary-foreground);
+  --color-success: var(--success-paychain);
+  --color-warning: var(--primary);
+  --color-error: var(--destructive);
+  --color-info: #67e8f9;
+  --color-border-light: #404040;
+  --color-border-input: var(--muted);
+  --color-border-focus: var(--ring);
+  --color-success-bg: color-mix(in srgb, #10b981 18%, var(--zama-dark-gray));
+  --color-warning-bg: var(--color-surface-accent);
+  --color-error-bg: color-mix(in srgb, #ef4444 16%, var(--zama-dark-gray));
+  --color-info-bg: color-mix(in srgb, #06b6d4 12%, var(--zama-dark-gray));
+
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.35);
+  --shadow-md: 0 8px 20px -8px rgb(0 0 0 / 0.45), 0 2px 8px -4px rgb(0 0 0 / 0.35);
+  --shadow-lg: 0 18px 42px -18px rgb(0 0 0 / 0.55), 0 8px 16px -10px rgb(0 0 0 / 0.35);
+  --shadow-xl: 0 30px 64px -24px rgb(0 0 0 / 0.65), 0 14px 30px -18px rgb(0 0 0 / 0.42);
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
 body {
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-family: 'Telegraf', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   color: var(--color-text-primary);
-  background-color: var(--color-bg-light);
+  background-color: var(--background);
   -webkit-font-smoothing: antialiased;
 }
-button:disabled { cursor: not-allowed; }
-:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+
+  /*
+   * Native <select> menu items: some browsers paint option rows with a light background while inheriting
+   * light text from the page, which hides labels until hover (especially in dark mode).
+   */
+  select {
+    color-scheme: light dark;
+  }
+
+  select option {
+    background-color: var(--card);
+    color: var(--foreground);
+  }
+}
+
+.font-mono,
+code,
+pre {
+  font-family: 'Geist Mono', ui-monospace, monospace;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.gradient-card-header {
+  background: var(--primary);
+}
+
+.premium-panel {
+  background: var(--color-bg-white);
+  border: 1px solid var(--color-border-light);
+  border-radius: var(--radius-premium);
+  box-shadow: var(--shadow-sm);
+}
+
+html[data-theme='dark'] .premium-panel {
+  box-shadow: var(--shadow-sm);
+}
+
+.premium-panel-soft {
+  background: var(--color-bg-white);
+  border: 1px solid var(--color-border-light);
+  border-radius: var(--radius-premium);
+  box-shadow: var(--shadow-sm);
+}
+
+.premium-banner {
+  background: color-mix(in srgb, var(--primary) 12%, var(--color-bg-white));
+  border: 1px solid var(--color-border-light);
+  border-radius: var(--radius-premium);
+  box-shadow: var(--shadow-sm);
+}
+
+html[data-theme='dark'] .premium-banner {
+  background: color-mix(in srgb, var(--primary) 10%, var(--card));
+  border-color: var(--color-border-light);
+}
+
+.premium-chip {
+  border: 1px solid rgb(255 210 8 / 0.4);
+  background: rgb(255 210 8 / 0.24);
+  color: var(--color-primary-ink);
+  border-radius: 0;
+}
+
+html[data-theme='dark'] .premium-chip {
+  color: var(--color-text-primary);
+}
+
+/* Shell header: unify RainbowKit wallet / network controls */
+.app-shell-header [data-rk] button {
+  font-weight: 700 !important;
+  letter-spacing: 0.02em !important;
+  font-size: 0.8125rem !important;
+}
+
+.app-shell-header [data-rk] [role='button'] {
+  font-weight: 700 !important;
+}
+
+.surface-card {
+  background: var(--color-bg-white);
+  border: 1px solid var(--color-border-light);
+  box-shadow: var(--shadow-sm);
+  border-radius: var(--radius-premium);
+}
+
+.section-kicker {
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: var(--foreground);
+}
+
+html[data-theme='dark'] .section-kicker {
+  color: var(--color-primary);
+}
+
+.section-title {
+  color: var(--color-text-primary);
+  font-weight: 760;
+  letter-spacing: -0.02em;
+}
+
+/* Map existing emerald utility usage to Zama yellow palette */
+.bg-emerald-50,
+.bg-emerald-50\/60,
+.bg-emerald-50\/80,
+.bg-emerald-50\/90,
+.bg-emerald-50\/95,
+.bg-emerald-100 {
+  background-color: rgb(255 210 8 / 0.14) !important;
+}
+
+.text-emerald-600,
+.text-emerald-700,
+.text-emerald-800,
+.text-emerald-900 {
+  color: var(--color-text-primary) !important;
+}
+
+.border-emerald-100,
+.border-emerald-200,
+.border-emerald-500 {
+  border-color: rgb(255 210 8 / 0.38) !important;
+}
+
+.from-emerald-50,
+.to-emerald-50,
+.to-emerald-50\/60,
+.to-teal-50\/90,
+.to-teal-50 {
+  --tw-gradient-from: rgb(255 210 8 / 0.2) var(--tw-gradient-from-position) !important;
+  --tw-gradient-to: rgb(244 244 244 / 0.3) var(--tw-gradient-to-position) !important;
+}
+
+html[data-theme='dark'] .from-emerald-50,
+html[data-theme='dark'] .to-emerald-50,
+html[data-theme='dark'] .to-emerald-50\/60,
+html[data-theme='dark'] .to-teal-50\/90,
+html[data-theme='dark'] .to-teal-50,
+html[data-theme='dark'] .from-amber-50,
+html[data-theme='dark'] .to-amber-50\/80,
+html[data-theme='dark'] .to-orange-50,
+html[data-theme='dark'] .to-orange-50\/80 {
+  --tw-gradient-from: rgb(255 210 8 / 0.12) var(--tw-gradient-from-position) !important;
+  --tw-gradient-to: color-mix(in srgb, var(--color-bg-light) 88%, transparent) var(--tw-gradient-to-position) !important;
+}
+
+.bg-amber-50,
+.bg-amber-50\/80 {
+  background-color: rgb(255 210 8 / 0.14) !important;
+}
+
+.text-amber-700,
+.text-amber-800,
+.text-amber-900,
+.text-amber-950 {
+  color: var(--color-text-secondary) !important;
+}
+
+.border-amber-100,
+.border-amber-200 {
+  border-color: rgb(255 210 8 / 0.34) !important;
+}
+
+.from-amber-50,
+.to-amber-50\/80,
+.to-orange-50,
+.to-orange-50\/80 {
+  --tw-gradient-from: rgb(255 210 8 / 0.2) var(--tw-gradient-from-position) !important;
+  --tw-gradient-to: rgb(244 244 244 / 0.4) var(--tw-gradient-to-position) !important;
+}
+
+/* Paychain-aligned Tailwind theme extensions */
 @theme {
-  --color-payroll-orange: #FF8C00;
-  --color-success: #10B981;
-  --color-warning: #F59E0B;
-  --color-error: #EF4444;
+  --color-payroll-orange: #ffd208;
+  --color-success: #10b981;
+  --color-warning: #ffd208;
+  --color-error: #ef4444;
+  --font-sans:
+    'Telegraf', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, monospace;
 }

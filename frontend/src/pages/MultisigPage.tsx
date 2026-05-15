@@ -33,7 +33,9 @@ import {
 import {
   encodeConfidentialTransferMultisigCalldata,
   parseConfidentialTransferHandleFromCalldata,
+  tryDecodeConfidentialTransferCalldata,
 } from '../lib/multisig';
+import { loadLastMultisigSafe, saveLastMultisigSafe } from '../lib/lastMultisigSafe';
 import {
   addressHasConfirmed,
   confirmSafeTransaction,
@@ -82,8 +84,6 @@ function parseOwnerList(raw: string): `0x${string}`[] {
 
 const STEP_LABELS = ['Encrypt', 'Helper', 'ACL', 'Safe tx'] as const;
 
-const LAST_MULTISIG_SAFE_KEY = 'shield-unshield:lastMultisigSafe';
-
 function formatSafeHistoryDate(row: { executionDate: string | null; submissionDate: string }) {
   const raw = row.executionDate ?? row.submissionDate;
   try {
@@ -113,7 +113,7 @@ function StepRail({
               {i > 0 && (
                 <div
                   className={cn(
-                    'h-0.5 flex-1 min-w-[12px] rounded-full transition-colors',
+                    'h-0.5 flex-1 min-w-[12px] rounded-none transition-colors',
                     stepNum <= activeStep ? 'bg-[var(--color-primary)]' : 'bg-[var(--color-border-light)]'
                   )}
                 />
@@ -121,11 +121,11 @@ function StepRail({
               <div className="flex flex-col items-center gap-1 min-w-[52px]">
                 <div
                   className={cn(
-                    'flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-full text-xs font-bold transition-all border-2',
+                    'flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-none text-xs font-bold transition-all border-2',
                     isLocked && 'border-[var(--color-border-light)] bg-[var(--color-bg-light)] text-[var(--color-text-tertiary)]',
                     !isLocked && isPast && 'border-emerald-500 bg-emerald-50 text-emerald-700',
-                    !isLocked && isCurrent && 'border-[var(--color-primary)] bg-white text-[var(--color-primary)] shadow-[var(--shadow-md)] ring-2 ring-[var(--color-primary)]/25 scale-105',
-                    !isLocked && !isPast && !isCurrent && 'border-[var(--color-border-light)] bg-white text-[var(--color-text-secondary)]'
+                    !isLocked && isCurrent && 'border-[var(--color-primary)] bg-[var(--color-bg-white)] text-[var(--color-primary)] shadow-[var(--shadow-md)] ring-2 ring-[var(--color-primary)]/25 scale-105',
+                    !isLocked && !isPast && !isCurrent && 'border-[var(--color-border-light)] bg-[var(--color-bg-white)] text-[var(--color-text-secondary)]'
                   )}
                   title={STEP_LABELS[i]}
                 >
@@ -177,7 +177,7 @@ const HOW_IT_WORKS_STEPS: { title: string; body: React.ReactNode }[] = [
   },
   {
     title: 'Fund the Safe first',
-    body: 'On Home, wrap USDC/USDT to cUSDC/cUSDT, then send confidential tokens to your Safe address so the Safe has a balance to spend.',
+    body: 'On Shield · Unshield, wrap USDC/USDT to cUSDC/cUSDT, transfer to your Safe, then verify handles on Assets before spending.',
   },
   {
     title: 'Encrypt & fill the form',
@@ -202,11 +202,11 @@ const HOW_IT_WORKS_STEPS: { title: string; body: React.ReactNode }[] = [
 ];
 
 function HowItWorksPanel() {
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false);
   return (
     <div
       className={cn(
-        'fixed z-40 overflow-hidden rounded-2xl border border-[var(--color-border-light)] bg-white shadow-[var(--shadow-lg)]',
+        'fixed z-40 overflow-hidden rounded-none border border-[var(--color-border-light)] bg-[var(--color-bg-white)] shadow-[var(--shadow-lg)]',
         'bottom-3 right-3 sm:bottom-5 sm:right-5',
         'w-[calc(100vw-1.5rem)] max-w-[20rem] sm:max-w-[22rem]'
       )}
@@ -231,7 +231,7 @@ function HowItWorksPanel() {
           <ol className="space-y-3 text-xs text-[var(--color-text-secondary)] leading-relaxed">
             {HOW_IT_WORKS_STEPS.map((step, i) => (
               <li key={step.title} className="flex gap-2.5">
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[var(--color-primary)]/12 text-[11px] font-bold text-[var(--color-primary)]">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-none bg-[var(--color-primary)]/12 text-[11px] font-bold text-[var(--color-primary)]">
                   {i + 1}
                 </span>
                 <div>
@@ -247,7 +247,7 @@ function HowItWorksPanel() {
   );
 }
 
-export function MultisigPage() {
+export function MultisigPage({ view = 'transfer' }: { view?: 'transfer' | 'history' }) {
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const { isConnected, address } = useAccount();
@@ -273,8 +273,6 @@ export function MultisigPage() {
   const [safeTxHashInput, setSafeTxHashInput] = useState('');
   /** Skip encrypt/helper/ACL in this session — co-signer only signs/executes via Safe Transaction Service. */
   const [cosignerOnlyMode, setCosignerOnlyMode] = useState(false);
-  /** Separate Safe tx history from the encrypt → Safe wizard. */
-  const [multisigPageTab, setMultisigPageTab] = useState<'transfer' | 'history'>('transfer');
   const prevSafeAddrRef = useRef<string | null>(null);
   const hydratedSafeFromStorage = useRef(false);
   const didAutoFillSafeFromOwner = useRef(false);
@@ -300,10 +298,20 @@ export function MultisigPage() {
   useEffect(() => {
     const s = searchParams.get('safe');
     const c = searchParams.get('cosigner');
+    const txHashRaw = searchParams.get('safeTxHash');
+    const txHash = txHashRaw?.trim() ?? '';
+
     if (s && isAddress(s)) {
       setSafeOrMultisig(getAddress(s));
     }
-    if (c === '1' || c === 'true' || c === 'yes') {
+
+    const explicitCosigner = c === '1' || c === 'true' || c === 'yes';
+    const validHash = /^0x[0-9a-f]{64}$/i.test(txHash);
+
+    if (validHash) {
+      setSafeTxHashInput(txHash);
+      setCosignerOnlyMode(true);
+    } else if (explicitCosigner) {
       setCosignerOnlyMode(true);
     }
   }, [searchParams]);
@@ -312,9 +320,9 @@ export function MultisigPage() {
     if (hydratedSafeFromStorage.current) return;
     hydratedSafeFromStorage.current = true;
     try {
-      const s = localStorage.getItem(LAST_MULTISIG_SAFE_KEY);
-      if (s && isAddress(s)) {
-        setSafeOrMultisig((prev) => (prev.trim() ? prev : getAddress(s)));
+      const s = loadLastMultisigSafe();
+      if (s) {
+        setSafeOrMultisig((prev) => (prev.trim() ? prev : s));
       }
     } catch {
       /* ignore */
@@ -335,7 +343,7 @@ export function MultisigPage() {
     if (mode !== 'safe') return;
     if (!safeOrMultisig.trim()) return;
     try {
-      localStorage.setItem(LAST_MULTISIG_SAFE_KEY, getAddress(safeOrMultisig.trim()));
+      saveLastMultisigSafe(safeOrMultisig.trim());
     } catch {
       /* ignore */
     }
@@ -490,6 +498,14 @@ export function MultisigPage() {
     safeAddrForLink = null;
   }
 
+  /** Persist hash when opened from Transactions list (`?safeTxHash=`). */
+  useEffect(() => {
+    const txHash = searchParams.get('safeTxHash')?.trim() ?? '';
+    if (!/^0x[0-9a-f]{64}$/i.test(txHash)) return;
+    if (!safeAddrForLink) return;
+    saveStoredSafeTxHash(chainId, safeAddrForLink, txHash);
+  }, [searchParams, chainId, safeAddrForLink]);
+
   const canClickAcl = encrypted && helperOnChainDone && !pendingHelperTx;
   const step2Busy = pendingHelperTx || (!!step2Hash && step2Confirming && !helperOnChainDone);
   const step3Busy = pendingAclTx || (!!step3Hash && step3Confirming && !aclOnChainDone);
@@ -518,10 +534,24 @@ export function MultisigPage() {
     queryKey: ['safeInfo', chainId, safeAddrForLink],
     queryFn: () => fetchSafeInfo(chainId, safeAddrForLink!),
     enabled: Boolean(
-      mode === 'safe' && safeAddrForLink && hasSafeApiKey() && (aclOnChainDone || cosignerOnlyMode || hashValid)
+      mode === 'safe' &&
+        safeAddrForLink &&
+        hasSafeApiKey() &&
+        isConnected &&
+        (chainId === SEPOLIA_CHAIN_ID || chainId === MAINNET_CHAIN_ID)
     ),
     staleTime: 60_000,
   });
+
+  const connectedWalletIsSafeOwner = useMemo(() => {
+    if (!address || !safeInfo?.owners?.length) return false;
+    try {
+      const a = getAddress(address);
+      return safeInfo.owners.some((o) => getAddress(o) === a);
+    } catch {
+      return false;
+    }
+  }, [address, safeInfo?.owners]);
 
   const {
     data: pendingForSigner,
@@ -702,6 +732,11 @@ export function MultisigPage() {
     [calldata, txStatus?.calldata]
   );
 
+  const confidentialTransferDecoded = useMemo(
+    () => tryDecodeConfidentialTransferCalldata(calldataForDisplay),
+    [calldataForDisplay]
+  );
+
   /**
    * Hash field + sessionStorage can still reference the last executed tx. When this session has new
    * transfer calldata (encrypt path) that does not match that tx, clear so Propose/Sign/Execute reset.
@@ -840,10 +875,13 @@ export function MultisigPage() {
 
   const safeStepCardClass = (done: boolean, active: boolean) =>
     cn(
-      'rounded-xl border px-3 py-2.5 flex flex-col gap-1 transition-colors min-h-[4.5rem]',
-      done && 'border-emerald-200 bg-emerald-50/60',
-      active && !done && 'border-[var(--color-primary)] bg-white ring-1 ring-[var(--color-primary)]/20 shadow-sm',
-      !done && !active && 'border-[var(--color-border-light)] bg-white/50 opacity-[0.55]'
+      'rounded-none border px-3 py-2.5 flex flex-col justify-center gap-1.5 transition-colors min-h-[5.25rem] w-full sm:min-h-[4.5rem]',
+      done &&
+        'border-[color-mix(in_srgb,var(--color-primary)_42%,var(--color-border-light))] bg-[color-mix(in_srgb,var(--color-primary)_16%,var(--color-bg-white))]',
+      active &&
+        !done &&
+        'border-[var(--color-primary)] bg-[var(--color-bg-white)] ring-2 ring-[var(--color-primary)]/30 shadow-sm',
+      !done && !active && 'border-[var(--color-border-light)] bg-[var(--color-bg-light)]/90'
     );
 
   const onProposeToSafe = async () => {
@@ -915,85 +953,55 @@ export function MultisigPage() {
   };
 
   return (
-    <main className="max-w-4xl mx-auto px-4 py-8 pb-32 sm:pb-10 space-y-8 relative">
+    <main className="mx-auto max-w-6xl px-4 py-8 pb-32 sm:px-6 sm:pb-10 lg:py-10 space-y-8 relative">
       <HowItWorksPanel />
-      <div className="rounded-2xl bg-gradient-to-r from-amber-50/80 via-orange-50/50 to-amber-50/80 border border-amber-100/60 px-5 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div className="premium-banner px-5 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div className="flex items-start gap-3">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[var(--color-primary)]/15 text-[var(--color-primary)]">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-none bg-[var(--color-primary)]/15 text-[var(--color-primary)]">
             <Shield className="h-6 w-6" strokeWidth={2} />
           </div>
           <div>
+            <p className="section-kicker">Confidential tx workspace</p>
             <h2 className="text-lg font-bold text-[var(--color-text-primary)]">Confidential multisig transfer</h2>
           </div>
         </div>
         <Link
-          to="/"
+          to="/tokens"
           className="inline-flex items-center gap-1 text-sm font-semibold text-[var(--color-primary)] hover:underline shrink-0"
         >
-          <ArrowRight className="h-4 w-4 rotate-180" /> Home
+          <ArrowRight className="h-4 w-4 rotate-180" /> Tokens
         </Link>
       </div>
 
       {!isConnected ? (
-        <div className="relative overflow-hidden rounded-3xl bg-white border border-[var(--color-border-light)] shadow-[var(--shadow-md)] p-10 text-center">
+        <div className="premium-panel relative overflow-hidden p-10 text-center">
           <Lock className="h-10 w-10 mx-auto text-[var(--color-primary)]/50 mb-3" />
           <p className="text-[var(--color-text-secondary)] font-medium">Connect a wallet that is a multisig owner to encrypt and submit helper / ACL transactions.</p>
         </div>
       ) : (
         <>
           {chainId !== SEPOLIA_CHAIN_ID && chainId !== MAINNET_CHAIN_ID && (
-            <div className="rounded-xl bg-amber-50 border border-amber-200 px-4 py-3 text-sm text-amber-900">
+            <div className="rounded-none bg-amber-50 border border-amber-200 px-4 py-3 text-sm text-amber-900">
               Switch to Sepolia or Ethereum mainnet to use deployed helper and ACL contracts.
             </div>
           )}
           {chainId === MAINNET_CHAIN_ID && !aclAddress && (
-            <div className="rounded-xl bg-amber-50 border border-amber-200 px-4 py-3 text-sm text-amber-900">
+            <div className="rounded-none bg-amber-50 border border-amber-200 px-4 py-3 text-sm text-amber-900">
               ACL is not configured for mainnet. Set <code className="text-xs">VITE_MAINNET_ACL_PROXY</code> in <code className="text-xs">.env</code> or use Sepolia.
             </div>
           )}
 
-          {(chainId === SEPOLIA_CHAIN_ID || chainId === MAINNET_CHAIN_ID) && (
-            <div className="flex rounded-2xl border border-[var(--color-border-light)] bg-white/95 p-1 shadow-[var(--shadow-sm)]">
-              <button
-                type="button"
-                onClick={() => setMultisigPageTab('transfer')}
-                className={cn(
-                  'flex flex-1 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition-colors',
-                  multisigPageTab === 'transfer'
-                    ? 'bg-[var(--color-primary)] text-white shadow-sm'
-                    : 'text-[var(--color-text-secondary)] hover:bg-orange-50/80'
-                )}
-              >
-                <Send className="h-4 w-4 shrink-0" aria-hidden />
-                Transfer
-              </button>
-              <button
-                type="button"
-                onClick={() => setMultisigPageTab('history')}
-                className={cn(
-                  'flex flex-1 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition-colors',
-                  multisigPageTab === 'history'
-                    ? 'bg-[var(--color-primary)] text-white shadow-sm'
-                    : 'text-[var(--color-text-secondary)] hover:bg-orange-50/80'
-                )}
-              >
-                <History className="h-4 w-4 shrink-0" aria-hidden />
-                Safe history
-              </button>
-            </div>
-          )}
-
-          {multisigPageTab === 'transfer' && (
+          {view === 'transfer' && (
             <>
           {showCosignerSafeHint && !hasSafeApiKey() && (
-            <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-950">
+            <div className="rounded-none border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-950">
               <span className="font-semibold">Co-signer lookup needs the Safe API key.</span> Add{' '}
               <code className="font-mono">VITE_SAFE_API_KEY</code> in <code className="font-mono">frontend/.env</code> (same as for Propose/Sign), then restart the dev server — otherwise we cannot see pending transactions from the Safe Transaction Service.
             </div>
           )}
 
           {showCosignerSafeHint && hasSafeApiKey() && (
-            <div className="rounded-xl border-2 border-dashed border-[var(--color-primary)]/40 bg-orange-50/90 px-4 py-3 shadow-sm">
+            <div className="rounded-none border-2 border-dashed border-[var(--color-primary)]/40 bg-emerald-50/95 px-4 py-3 shadow-sm">
               <div className="flex items-start gap-3">
                 <Inbox className="h-6 w-6 shrink-0 text-[var(--color-primary)] mt-0.5" />
                 <div className="min-w-0 space-y-2">
@@ -1024,7 +1032,7 @@ export function MultisigPage() {
                       </label>
                       <select
                         className={cn(
-                          'w-full max-w-xl rounded-xl border border-[var(--color-border-light)] bg-white px-3 py-2.5 text-sm font-mono text-[var(--color-text-primary)]',
+                          'w-full max-w-xl rounded-none border border-[var(--color-border-light)] bg-[var(--color-bg-white)] px-3 py-2.5 text-sm font-mono text-[var(--color-text-primary)]',
                           'focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]/20 focus:border-[var(--color-primary)]'
                         )}
                         value=""
@@ -1056,7 +1064,7 @@ export function MultisigPage() {
             (chainId === SEPOLIA_CHAIN_ID || chainId === MAINNET_CHAIN_ID) &&
             pendingCheckPending &&
             !cosignerOnlyMode && (
-              <div className="flex items-center gap-3 rounded-xl border border-[var(--color-border-light)] bg-white px-4 py-3 text-sm text-[var(--color-text-secondary)] shadow-sm">
+              <div className="flex items-center gap-3 rounded-none border border-[var(--color-border-light)] bg-[var(--color-bg-white)] px-4 py-3 text-sm text-[var(--color-text-secondary)] shadow-sm">
                 <Loader2 className="h-5 w-5 shrink-0 animate-spin text-[var(--color-primary)]" />
                 <span>Checking Safe Transaction Service for transactions your wallet can sign…</span>
               </div>
@@ -1069,13 +1077,13 @@ export function MultisigPage() {
             pendingForSigner &&
             pendingForSigner.length > 0 &&
             !cosignerOnlyMode && (
-              <div className="rounded-xl border-2 border-[var(--color-primary)]/35 bg-gradient-to-r from-orange-50 to-amber-50 px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-[var(--shadow-md)]">
+              <div className="rounded-none border-2 border-[var(--color-primary)]/35 bg-gradient-to-r from-emerald-50 to-teal-50/90 px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-[var(--shadow-md)]">
                 <div className="flex items-start gap-3 min-w-0">
                   <Inbox className="h-6 w-6 text-[var(--color-primary)] shrink-0" />
                   <div>
                     <p className="text-sm font-bold text-[var(--color-text-primary)]">Your wallet has a pending Safe signature</p>
                     <p className="text-xs text-[var(--color-text-secondary)] mt-1 leading-relaxed">
-                      We check the Safe Transaction Service (off-chain queue), not the blockchain directly. Paste your Safe address above if empty, then open the Safe step to sign or execute.
+                      We check the Safe Transaction Service (off-chain queue), not the blockchain directly. Paste your Safe address above if empty, then open the Safe step to sign or execute. If you switch wallets, this list updates for the newly connected signer.
                     </p>
                   </div>
                 </div>
@@ -1103,7 +1111,7 @@ export function MultisigPage() {
           <div ref={wizardScrollRef} className="scroll-mt-6 space-y-6">
             <StepRail activeStep={activeStep} encrypted={!!encrypted || cosignerOnlyMode || resumeSafeStepUi} />
             {resumeSafeStepUi && !cosignerOnlyMode && (
-              <div className="rounded-xl border border-emerald-200 bg-emerald-50/80 px-3 py-2.5 text-[11px] text-[var(--color-text-secondary)]">
+              <div className="rounded-none border border-emerald-200 bg-emerald-50/80 px-3 py-2.5 text-[11px] text-[var(--color-text-secondary)]">
                 <span className="font-semibold text-[var(--color-text-primary)]">Pending Safe transaction.</span> We loaded
                 the Safe tx hash from the Transaction Service (same queue as app.safe.global). You can sign or execute here
                 — no need to redo encrypt / helper / ACL. Clear the hash field if you intend to start a brand-new transfer
@@ -1111,7 +1119,7 @@ export function MultisigPage() {
               </div>
             )}
             {cosignerOnlyMode && (
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/60 px-3 py-2.5 text-[11px] text-[var(--color-text-secondary)]">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 rounded-none border border-emerald-200 bg-emerald-50/60 px-3 py-2.5 text-[11px] text-[var(--color-text-secondary)]">
                 <span>
                   <span className="font-semibold text-[var(--color-text-primary)]">Co-signer mode:</span> sign or execute using the Safe Transaction Service only — no encrypt / helper / ACL in this browser (first owner already did that on-chain).
                 </span>
@@ -1119,7 +1127,7 @@ export function MultisigPage() {
                   type="button"
                   size="sm"
                   variant="ghost"
-                  className="shrink-0 self-start border border-[var(--color-border-light)] bg-white"
+                  className="shrink-0 self-start border border-[var(--color-border-light)] bg-[var(--color-bg-white)]"
                   onClick={() => {
                     setCosignerOnlyMode(false);
                     setSearchParams((prev) => {
@@ -1134,7 +1142,7 @@ export function MultisigPage() {
               </div>
             )}
             {handleForDecrypt && activeStep > 1 && (
-              <p className="rounded-xl border border-[var(--color-border-light)] bg-white/90 px-3 py-2 text-center text-[11px] text-[var(--color-text-secondary)]">
+              <p className="rounded-none border border-[var(--color-border-light)] bg-[var(--color-bg-white)]/90 px-3 py-2 text-center text-[11px] text-[var(--color-text-secondary)]">
                 Encrypted handle{' '}
                 <span className="font-mono text-[var(--color-text-primary)]">
                   {handleForDecrypt.slice(0, 10)}…{handleForDecrypt.slice(-10)}
@@ -1143,33 +1151,33 @@ export function MultisigPage() {
             )}
 
             {activeStep === 1 && (
-              <div className="relative overflow-hidden rounded-3xl bg-white border border-[var(--color-border-light)] shadow-[var(--shadow-md)] hover:shadow-[var(--shadow-lg)] transition-shadow duration-200">
+              <div className="premium-panel relative overflow-hidden transition-shadow duration-200">
                 <div className="gradient-card-header relative overflow-hidden px-6 py-4">
-                  <div className="absolute -top-1/2 -right-1/4 w-64 h-64 bg-white/10 rounded-full" />
+                  <div className="absolute -top-1/2 -right-1/4 w-64 h-64 bg-black/10 rounded-none" />
                   <div className="relative flex items-center gap-3">
-                    <div className="w-11 h-11 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
-                      <KeyRound className="w-6 h-6 text-white" />
+                    <div className="w-11 h-11 rounded-none bg-black/10 backdrop-blur-sm flex items-center justify-center">
+                      <KeyRound className="w-6 h-6 text-[var(--color-text-on-primary)]" />
                     </div>
                     <div>
-                      <h3 className="text-lg font-bold text-white">1 · Encrypt amount</h3>
-                      <p className="text-white/80 text-xs mt-0.5">FHE input bound to the Zama multisig helper contract</p>
+                      <h3 className="text-lg font-bold text-[var(--color-text-on-primary)]">1 · Encrypt amount</h3>
+                      <p className="text-[var(--color-text-on-primary)]/80 text-xs mt-0.5">FHE input bound to the Zama multisig helper contract</p>
                     </div>
                   </div>
                 </div>
-                <div className="border-l-4 border-l-[var(--color-primary)] p-6 flex flex-col gap-5 bg-orange-50/30">
+                <div className="border-l-4 border-l-[var(--color-primary)] p-6 flex flex-col gap-5 bg-[var(--color-surface-accent)]/50">
               <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:gap-6">
                 <div className="w-full max-w-[12rem] shrink-0">
                   <label className="block text-[10px] font-semibold text-[var(--color-text-secondary)] uppercase tracking-wide mb-1.5">Token</label>
-                  <div className="flex items-center gap-2 rounded-xl border border-[var(--color-border-light)] bg-white pl-2 pr-1 shadow-[var(--shadow-sm)]">
+                  <div className="flex items-center gap-2 rounded-none border border-[var(--color-border-light)] bg-[var(--color-bg-white)] pl-2 pr-1 shadow-[var(--shadow-sm)]">
                     <img
                       src={TOKEN_LOGO_SRC[tokenKeyState]}
                       alt=""
                       width={28}
                       height={28}
-                      className="h-7 w-7 shrink-0 rounded-md object-contain"
+                      className="h-7 w-7 shrink-0 rounded-none object-contain"
                     />
                     <select
-                      className="min-w-0 flex-1 cursor-pointer rounded-lg border-0 bg-transparent py-2 pr-2 text-sm font-semibold text-[var(--color-text-primary)] focus:outline-none focus:ring-0"
+                      className="min-w-0 flex-1 cursor-pointer rounded-none border-0 bg-transparent py-2 pr-2 text-sm font-semibold text-[var(--color-text-primary)] focus:outline-none focus:ring-0"
                       value={tokenKeyState}
                       onChange={(e) => setTokenKeyState(e.target.value as TokenKey)}
                       aria-label="Confidential token"
@@ -1189,9 +1197,9 @@ export function MultisigPage() {
                       onClick={() => {
                         setMode('safe');
                         try {
-                          const s = localStorage.getItem(LAST_MULTISIG_SAFE_KEY);
-                          if (s && isAddress(s) && !safeOrMultisig.trim()) {
-                            setSafeOrMultisig(getAddress(s));
+                          const s = loadLastMultisigSafe();
+                          if (s && !safeOrMultisig.trim()) {
+                            setSafeOrMultisig(s);
                           }
                         } catch {
                           /* ignore */
@@ -1226,11 +1234,33 @@ export function MultisigPage() {
                 value={safeOrMultisig}
                 onChange={(e) => setSafeOrMultisig(e.target.value)}
               />
+              {mode === 'safe' && safeAddrForLink && safeInfo && (
+                <div className="rounded-none border border-emerald-100 bg-[var(--color-surface-accent)] px-3 py-2.5 text-[11px] text-[var(--color-text-secondary)]">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-semibold text-[var(--color-text-primary)]">
+                      {safeInfo.threshold}-of-{safeInfo.ownerCount} Safe
+                    </span>
+                    {connectedWalletIsSafeOwner ? (
+                      <span className="inline-flex items-center rounded-none bg-emerald-600/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-800">
+                        Connected wallet is a signer
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center rounded-none bg-amber-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-900">
+                        Connected wallet not listed as owner
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-1.5 text-[10px] leading-snug">
+                    Switching wallet refreshes pending signatures from the Safe Transaction Service for the newly
+                    connected address.
+                  </p>
+                </div>
+              )}
               {mode === 'custom' && (
                 <div>
                   <label className="block text-[10px] font-semibold text-[var(--color-text-secondary)] uppercase tracking-wide mb-1.5">Owner addresses (comma-separated)</label>
                   <textarea
-                    className="w-full min-h-[88px] rounded-xl border border-[var(--color-border-light)] bg-white px-3 py-2 text-sm font-mono"
+                    className="w-full min-h-[88px] rounded-none border border-[var(--color-border-light)] bg-[var(--color-bg-white)] px-3 py-2 text-sm font-mono"
                     placeholder="0x..., 0x..."
                     value={customOwners}
                     onChange={(e) => setCustomOwners(e.target.value)}
@@ -1259,8 +1289,8 @@ export function MultisigPage() {
                 </Button>
               </div>
               {encrypted && (
-                <div className="rounded-2xl bg-gradient-to-br from-amber-50 to-orange-50/80 border border-amber-100/80 p-4">
-                  <div className="text-[10px] font-semibold text-amber-800 uppercase tracking-wide">Encrypted handle</div>
+                <div className="rounded-none bg-gradient-to-br from-emerald-50 to-teal-50/80 border border-emerald-100/80 p-4">
+                  <div className="text-[10px] font-semibold text-emerald-800 uppercase tracking-wide">Encrypted handle</div>
                   <p className="text-xs font-mono text-[var(--color-text-primary)] break-all mt-1">{encrypted.handle}</p>
                 </div>
               )}
@@ -1269,29 +1299,29 @@ export function MultisigPage() {
             )}
 
             {activeStep === 2 && encrypted && (
-              <div className="relative overflow-hidden rounded-3xl bg-white border border-[var(--color-border-light)] shadow-[var(--shadow-md)]">
+              <div className="premium-panel relative overflow-hidden">
                 <div className="gradient-card-header relative overflow-hidden px-6 py-4">
                   <div className="relative flex items-center gap-3">
-                    <div className="w-11 h-11 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
-                      <Layers className="w-6 h-6 text-white" />
+                    <div className="w-11 h-11 rounded-none bg-black/10 backdrop-blur-sm flex items-center justify-center">
+                      <Layers className="w-6 h-6 text-[var(--color-text-on-primary)]" />
                     </div>
                     <div>
-                      <h3 className="text-lg font-bold text-white">2 · Allow on helper</h3>
-                      <p className="text-white/80 text-xs mt-0.5">Submit the helper transaction and wait for on-chain confirmation.</p>
+                      <h3 className="text-lg font-bold text-[var(--color-text-on-primary)]">2 · Allow on helper</h3>
+                      <p className="text-[var(--color-text-on-primary)]/80 text-xs mt-0.5">Submit the helper transaction and wait for on-chain confirmation.</p>
                     </div>
                   </div>
                 </div>
                 <div className="border-l-4 border-l-[var(--color-primary)] p-6 space-y-6">
-                  <div className="rounded-2xl border border-[var(--color-primary)] bg-orange-50/40 ring-2 ring-[var(--color-primary)]/20 p-4 transition-all">
+                  <div className="rounded-none border border-[var(--color-primary)] bg-emerald-50/50 ring-2 ring-[var(--color-primary)]/20 p-4 transition-all">
                     <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
                       <span className="inline-flex items-center gap-2 text-sm font-bold text-[var(--color-text-primary)]">
-                        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--color-primary)]/15 text-[var(--color-primary)] text-xs">
+                        <span className="flex h-7 w-7 items-center justify-center rounded-none bg-[var(--color-primary)]/15 text-[var(--color-primary)] text-xs">
                           2
                         </span>
                         Allow on helper
                       </span>
                       {step2Busy && (
-                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-700">
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700">
                           <Loader2 className="h-3.5 w-3.5 animate-spin" />
                           Confirming…
                         </span>
@@ -1320,35 +1350,35 @@ export function MultisigPage() {
             )}
 
             {activeStep === 3 && encrypted && (
-              <div className="relative overflow-hidden rounded-3xl bg-white border border-[var(--color-border-light)] shadow-[var(--shadow-md)]">
+              <div className="premium-panel relative overflow-hidden">
                 <div className="gradient-card-header relative overflow-hidden px-6 py-4">
                   <div className="relative flex items-center gap-3">
-                    <div className="w-11 h-11 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
-                      <Layers className="w-6 h-6 text-white" />
+                    <div className="w-11 h-11 rounded-none bg-black/10 backdrop-blur-sm flex items-center justify-center">
+                      <Layers className="w-6 h-6 text-[var(--color-text-on-primary)]" />
                     </div>
                     <div>
-                      <h3 className="text-lg font-bold text-white">3 · ACL allow</h3>
-                      <p className="text-white/80 text-xs mt-0.5">Let the token contract use your encrypted amount.</p>
+                      <h3 className="text-lg font-bold text-[var(--color-text-on-primary)]">3 · ACL allow</h3>
+                      <p className="text-[var(--color-text-on-primary)]/80 text-xs mt-0.5">Let the token contract use your encrypted amount.</p>
                     </div>
                   </div>
                 </div>
                 <div className="border-l-4 border-l-[var(--color-primary)] p-6 space-y-6">
                   <div
                     className={cn(
-                      'rounded-2xl border p-4 transition-all',
-                      'border-[var(--color-primary)] bg-orange-50/40 ring-2 ring-[var(--color-primary)]/20',
+                      'rounded-none border p-4 transition-all',
+                      'border-[var(--color-primary)] bg-emerald-50/50 ring-2 ring-[var(--color-primary)]/20',
                       !canClickAcl && !step3Busy && 'opacity-70'
                     )}
                   >
                     <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
                       <span className="inline-flex items-center gap-2 text-sm font-bold text-[var(--color-text-primary)]">
-                        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--color-primary)]/15 text-[var(--color-primary)] text-xs">
+                        <span className="flex h-7 w-7 items-center justify-center rounded-none bg-[var(--color-primary)]/15 text-[var(--color-primary)] text-xs">
                           3
                         </span>
                         ACL allow (confidential token)
                       </span>
                       {step3Busy && (
-                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-700">
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700">
                           <Loader2 className="h-3.5 w-3.5 animate-spin" />
                           Confirming…
                         </span>
@@ -1382,16 +1412,16 @@ export function MultisigPage() {
 
             {/* Step 4 Safe + optional verify */}
             {activeStep === 4 && (encrypted || cosignerOnlyMode || resumeSafeStepUi) && (
-              <div className="relative overflow-hidden rounded-3xl bg-white border border-[var(--color-border-light)] shadow-[var(--shadow-md)] transition-shadow ring-2 ring-[var(--color-primary)]/25 shadow-[var(--shadow-lg)]">
+              <div className="premium-panel relative overflow-hidden transition-shadow ring-2 ring-[var(--color-primary)]/25">
               <div className="gradient-card-header relative overflow-hidden px-6 py-4">
-                <div className="absolute -bottom-1/2 -left-1/4 w-48 h-48 bg-white/10 rounded-full" />
+                <div className="absolute -bottom-1/2 -left-1/4 w-48 h-48 bg-black/10 rounded-none" />
                 <div className="relative flex items-center gap-3">
-                  <div className="w-11 h-11 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
-                    <Send className="w-6 h-6 text-white" />
+                  <div className="w-11 h-11 rounded-none bg-black/10 backdrop-blur-sm flex items-center justify-center">
+                    <Send className="w-6 h-6 text-[var(--color-text-on-primary)]" />
                   </div>
                   <div>
-                    <h3 className="text-lg font-bold text-white">4 · Safe transaction</h3>
-                    <p className="text-white/80 text-xs mt-0.5">
+                    <h3 className="text-lg font-bold text-[var(--color-text-on-primary)]">4 · Safe transaction</h3>
+                    <p className="text-[var(--color-text-on-primary)]/80 text-xs mt-0.5">
                       {cosignerOnlyMode && !calldata
                         ? calldataForDisplay
                           ? 'Sign or execute — calldata from Safe Transaction Service (same as first owner)'
@@ -1401,10 +1431,39 @@ export function MultisigPage() {
                   </div>
                 </div>
               </div>
-              <div className="border-l-4 border-l-emerald-500/80 p-6 space-y-3 bg-gradient-to-br from-emerald-50/50 to-white">
-                <p className="text-xs text-[var(--color-text-secondary)]">
+              <div className="border-l-4 border-l-[var(--color-primary)]/70 p-4 sm:p-6 space-y-4 bg-[var(--color-bg-light)]">
+                <p className="text-xs font-medium text-[var(--color-text-secondary)]">
                   Contract: <span className="font-mono text-[var(--color-text-primary)]">{confToken}</span>
+                  {txStatus?.to ? (
+                    <>
+                      {' '}
+                      · Safe calls{' '}
+                      <span className="font-mono text-[var(--color-text-primary)]">{txStatus.to}</span>
+                    </>
+                  ) : null}
                 </p>
+                {confidentialTransferDecoded && (
+                  <div className="rounded-none border border-[var(--color-primary)]/45 bg-[var(--color-warning-bg)] px-3 py-3 text-xs space-y-2 shadow-[var(--shadow-sm)]">
+                    <p className="font-bold text-[var(--color-text-primary)]">Decoded confidential transfer</p>
+                    <p className="text-[var(--color-text-secondary)] leading-relaxed">
+                      Recipient{' '}
+                      <span className="font-mono text-[var(--color-text-primary)]">
+                        {confidentialTransferDecoded.recipient}
+                      </span>
+                    </p>
+                    <p className="text-[var(--color-text-secondary)] leading-relaxed">
+                      Encrypted amount handle{' '}
+                      <span className="font-mono text-[var(--color-text-primary)]">
+                        {confidentialTransferDecoded.encryptedAmountHandle.slice(0, 14)}…
+                        {confidentialTransferDecoded.encryptedAmountHandle.slice(-12)}
+                      </span>
+                    </p>
+                    <p className="text-[10px] leading-snug text-[var(--color-text-tertiary)]">
+                      Values stay confidential on-chain; use Decrypt below only when the token matches the Safe tx target.
+                      MultiSend or other batched calls cannot be summarized here — rely on hex or Safe web.
+                    </p>
+                  </div>
+                )}
                 {calldataForDisplay || cosignerOnlyMode || resumeSafeStepUi ? (
                   <div className="space-y-4">
                     {calldataForDisplay && (
@@ -1423,20 +1482,20 @@ export function MultisigPage() {
                               href={safeTxBuilderUrl(chainId, safeAddrForLink)}
                               target="_blank"
                               rel="noreferrer"
-                              className="inline-flex items-center gap-1 rounded-xl border-2 border-emerald-200 bg-white px-3 py-1.5 text-xs font-bold text-emerald-800 hover:bg-emerald-50"
+                              className="inline-flex items-center gap-1 rounded-none border-2 border-[var(--color-border-light)] bg-[var(--color-bg-white)] px-3 py-1.5 text-xs font-bold text-[var(--color-text-primary)] hover:bg-[var(--color-bg-light)]"
                             >
                               Open Safe (backup) <ExternalLink className="h-3.5 w-3.5" />
                             </a>
                           )}
                         </div>
-                        <pre className="text-[11px] bg-white border border-emerald-100 rounded-xl p-3 overflow-x-auto whitespace-pre-wrap break-all font-mono">
+                        <pre className="text-[11px] bg-[var(--color-bg-white)] border border-[var(--color-border-light)] rounded-none p-3 overflow-x-auto whitespace-pre-wrap break-all font-mono text-[var(--color-text-primary)]">
                           {calldataForDisplay}
                         </pre>
                       </>
                     )}
 
                     {cosignerOnlyMode && !calldataForDisplay && (
-                      <p className="text-xs text-[var(--color-text-secondary)] rounded-xl border border-emerald-100 bg-white px-3 py-2 leading-relaxed">
+                      <p className="text-xs text-[var(--color-text-secondary)] rounded-none border border-[var(--color-border-light)] bg-[var(--color-bg-white)] px-3 py-2 leading-relaxed">
                         Enter the Safe tx hash below (or use auto-fill when available). We load calldata from the Safe Transaction Service so you can verify the amount before signing.
                       </p>
                     )}
@@ -1448,13 +1507,13 @@ export function MultisigPage() {
                     )}
 
                     {mode === 'safe' && (aclOnChainDone || cosignerOnlyMode || resumeSafeStepUi) && (
-                      <div className="rounded-2xl border border-[var(--color-primary)]/30 bg-orange-50/40 p-4 space-y-3">
+                      <div className="rounded-none border border-[var(--color-primary)]/35 bg-[var(--color-bg-white)] p-4 sm:p-5 space-y-4 shadow-[var(--shadow-sm)]">
                         <div className="text-xs font-bold text-[var(--color-text-primary)]">Propose → Sign → Execute</div>
                         <p className="text-[10px] text-[var(--color-text-secondary)] leading-relaxed">
                           Off-chain confirmations are collected first. <span className="font-semibold text-[var(--color-text-primary)]">Execute</span> is the final on-chain transaction that runs the transfer.
                         </p>
                         {!hasSafeApiKey() && (
-                          <p className="text-[11px] text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                          <p className="text-[11px] text-[var(--color-text-primary)] bg-[var(--color-warning-bg)] border border-[var(--color-border-light)] rounded-none px-3 py-2">
                             Set <code className="font-mono">VITE_SAFE_API_KEY</code> in <code className="font-mono">frontend/.env</code> (free from{' '}
                             <a href="https://developer.safe.global/" target="_blank" rel="noreferrer" className="font-semibold text-[var(--color-primary)] underline">
                               developer.safe.global
@@ -1463,7 +1522,7 @@ export function MultisigPage() {
                           </p>
                         )}
                         {safeInfo && (
-                          <div className="flex items-center gap-2 rounded-lg border border-[var(--color-border-light)] bg-white/80 px-3 py-2 text-[11px] text-[var(--color-text-secondary)]">
+                          <div className="flex items-center gap-2 rounded-none border border-[var(--color-border-light)] bg-[var(--color-bg-white)]/80 px-3 py-2 text-[11px] text-[var(--color-text-secondary)]">
                             <Users className="h-3.5 w-3.5 shrink-0 text-[var(--color-primary)]" />
                             <span>
                               <span className="font-semibold text-[var(--color-text-primary)]">{safeInfo.ownerCount}</span> owners · threshold{' '}
@@ -1479,28 +1538,28 @@ export function MultisigPage() {
                           </p>
                         )}
                         {hashValid && txStatus === null && !txStatusFetching && (
-                          <p className="text-[11px] text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                          <p className="text-[11px] text-[var(--color-text-primary)] bg-[var(--color-warning-bg)] border border-[var(--color-border-light)] rounded-none px-3 py-2">
                             No transaction found for this hash on the Transaction Service. Check the network or paste a hash from app.safe.global.
                           </p>
                         )}
 
                         {hashValid && txStatus && !txCalldataTargetsToken && (
-                          <p className="text-[11px] text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                          <p className="text-[11px] text-[var(--color-text-primary)] bg-[var(--color-warning-bg)] border border-[var(--color-border-light)] rounded-none px-3 py-2">
                             This Safe transaction calls <span className="font-mono">{txStatus.to}</span>, which does not match the confidential token selected above (
                             <span className="font-mono">{confToken}</span>). Switch the token in step 1 so decrypt and verification use the correct contract.
                           </p>
                         )}
 
                         {txStatus && (
-                          <div className="rounded-xl border border-emerald-200/80 bg-white px-3 py-2.5 text-[11px] text-[var(--color-text-secondary)]">
+                          <div className="rounded-none border border-[var(--color-border-light)] bg-[var(--color-bg-light)] px-3 py-2.5 text-[11px] text-[var(--color-text-secondary)]">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <span className="font-semibold text-[var(--color-text-primary)]">Confirmations</span>
                               <span className="font-mono text-[var(--color-text-primary)]">
                                 {txStatus.confirmationCount} / {txStatus.confirmationsRequired}
                                 {txStatus.isExecuted ? (
-                                  <span className="ml-2 font-sans font-semibold text-emerald-600">Executed</span>
+                                  <span className="ml-2 font-sans font-semibold text-[var(--color-primary)]">Executed</span>
                                 ) : (
-                                  <span className="ml-2 font-sans text-amber-800">
+                                  <span className="ml-2 font-sans text-[var(--color-text-primary)] font-medium">
                                     {txStatus.remainingSignatures > 0
                                       ? `${txStatus.remainingSignatures} more needed${
                                           userAlreadySigned ? ' from other owners' : thisWalletCanSign ? ' — you can sign' : ''
@@ -1511,7 +1570,7 @@ export function MultisigPage() {
                               </span>
                             </div>
                             {waitingForOtherOwners && (
-                              <p className="mt-2 border-t border-emerald-100 pt-2 text-[11px] leading-snug text-[var(--color-text-primary)]">
+                              <p className="mt-2 border-t border-[var(--color-border-light)] pt-2 text-[11px] leading-snug text-[var(--color-text-primary)]">
                                 <span className="font-semibold">This wallet already signed</span> (propose counts as your confirmation).{' '}
                                 Connect another Safe owner here or share the hash so they can sign in this app or app.safe.global.
                               </p>
@@ -1519,13 +1578,13 @@ export function MultisigPage() {
                           </div>
                         )}
 
-                        <div className="grid gap-2 sm:grid-cols-3">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:items-stretch">
                           <div className={safeStepCardClass(safeStep1Done, step1ActiveUi)}>
                             <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-[var(--color-text-secondary)]">
                               {safeStep1Done ? (
-                                <Check className="h-3.5 w-3.5 text-emerald-600 shrink-0" strokeWidth={2.5} />
+                                <Check className="h-3.5 w-3.5 text-[var(--color-primary)] shrink-0" strokeWidth={2.5} />
                               ) : (
-                                <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--color-primary)]/15 text-[10px] text-[var(--color-primary)]">
+                                <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-none bg-[var(--color-primary)]/15 text-[10px] text-[var(--color-primary)]">
                                   1
                                 </span>
                               )}
@@ -1543,9 +1602,9 @@ export function MultisigPage() {
                           >
                             <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-[var(--color-text-secondary)]">
                               {safeStep2Done ? (
-                                <Check className="h-3.5 w-3.5 text-emerald-600 shrink-0" strokeWidth={2.5} />
+                                <Check className="h-3.5 w-3.5 text-[var(--color-primary)] shrink-0" strokeWidth={2.5} />
                               ) : (
-                                <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--color-primary)]/15 text-[10px] text-[var(--color-primary)]">
+                                <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-none bg-[var(--color-primary)]/15 text-[10px] text-[var(--color-primary)]">
                                   2
                                 </span>
                               )}
@@ -1562,9 +1621,9 @@ export function MultisigPage() {
                           <div className={safeStepCardClass(safeStep3Done, step3ActiveUi)}>
                             <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-[var(--color-text-secondary)]">
                               {safeStep3Done ? (
-                                <Check className="h-3.5 w-3.5 text-emerald-600 shrink-0" strokeWidth={2.5} />
+                                <Check className="h-3.5 w-3.5 text-[var(--color-primary)] shrink-0" strokeWidth={2.5} />
                               ) : (
-                                <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--color-primary)]/15 text-[10px] text-[var(--color-primary)]">
+                                <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-none bg-[var(--color-primary)]/15 text-[10px] text-[var(--color-primary)]">
                                   3
                                 </span>
                               )}
@@ -1576,10 +1635,11 @@ export function MultisigPage() {
                           </div>
                         </div>
 
-                        <div className="flex flex-wrap gap-2">
+                        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
                           <Button
                             type="button"
                             size="sm"
+                            className="w-full min-w-0 shrink sm:w-auto"
                             variant={proposalExistsOnService ? 'secondary' : 'primary'}
                             onClick={() => onProposeToSafe()}
                             disabled={
@@ -1597,6 +1657,7 @@ export function MultisigPage() {
                           <Button
                             type="button"
                             size="sm"
+                            className="w-full min-w-0 shrink sm:w-auto"
                             variant={thisWalletCanSign ? 'primary' : 'secondary'}
                             onClick={() => onConfirmSafe()}
                             disabled={
@@ -1616,6 +1677,7 @@ export function MultisigPage() {
                           <Button
                             type="button"
                             size="sm"
+                            className="w-full min-w-0 shrink sm:w-auto"
                             variant={thisWalletCanExecute ? 'primary' : 'secondary'}
                             onClick={() => onExecuteSafe()}
                             disabled={
@@ -1642,17 +1704,19 @@ export function MultisigPage() {
                     )}
                   </div>
                 ) : (
-                  <p className="text-xs text-amber-800">Enter a valid recipient to generate calldata.</p>
+                  <p className="text-xs text-[var(--color-text-primary)] bg-[var(--color-warning-bg)] border border-[var(--color-border-light)] rounded-none px-3 py-2">
+                    Enter a valid recipient to generate calldata.
+                  </p>
                 )}
 
                 {hashValid && txStatus?.calldata && !handleForDecrypt && (
-                  <p className="text-[11px] text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                  <p className="text-[11px] text-[var(--color-text-primary)] bg-[var(--color-warning-bg)] border border-[var(--color-border-light)] rounded-none px-3 py-2">
                     This Safe transaction&apos;s calldata is not a <span className="font-mono">confidentialTransfer</span> we can parse, or it targets a different ABI. You can still sign after reviewing the hex above.
                   </p>
                 )}
 
                 {handleForDecrypt && (
-                  <div className="border-t border-emerald-200/70 pt-6 mt-6 space-y-3">
+                  <div className="rounded-none border border-[var(--color-border-light)] bg-[var(--color-bg-white)] p-4 sm:p-5 mt-6 space-y-3 shadow-[var(--shadow-sm)]">
                     <div className="flex items-center gap-2">
                       <ShieldCheck className="h-5 w-5 text-[var(--color-primary)]" />
                       <span className="font-bold text-[var(--color-text-primary)]">Verify amount before signing</span>
@@ -1662,7 +1726,7 @@ export function MultisigPage() {
                       <span className="font-mono text-[11px]">confidentialTransfer</span>). Decrypt to confirm the cleartext amount matches what you expect.
                     </p>
                     {!canDecryptAmount && (
-                      <p className="text-[11px] text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                      <p className="text-[11px] text-[var(--color-text-primary)] bg-[var(--color-warning-bg)] border border-[var(--color-border-light)] rounded-none px-3 py-2">
                         Select the same confidential token as this Safe transaction to decrypt.
                       </p>
                     )}
@@ -1671,7 +1735,7 @@ export function MultisigPage() {
                         type="button"
                         size="sm"
                         variant="ghost"
-                        className="shadow-md border border-[var(--color-border-light)] bg-white hover:bg-gray-50"
+                        className="shadow-md border border-[var(--color-border-light)] bg-[var(--color-bg-white)] hover:bg-[var(--color-bg-light)]"
                         onClick={async () => {
                           try {
                             const v = await verifiedAmount();
@@ -1705,9 +1769,9 @@ export function MultisigPage() {
             </>
           )}
 
-          {multisigPageTab === 'history' && (
-            <div className="rounded-2xl border border-[var(--color-border-light)] bg-white shadow-[var(--shadow-md)] overflow-hidden">
-              <div className="flex items-center gap-2 px-4 py-3 border-b border-[var(--color-border-light)] bg-slate-50/60">
+          {view === 'history' && (
+            <div className="rounded-none border border-[var(--color-border-light)] bg-[var(--color-bg-white)] shadow-[var(--shadow-md)] overflow-hidden">
+              <div className="flex items-center gap-2 px-4 py-3 border-b border-[var(--color-border-light)] bg-[var(--color-bg-light)]/80">
                 <Layers className="h-4 w-4 shrink-0 text-[var(--color-primary)]" />
                 <div className="min-w-0">
                   <p className="text-sm font-bold text-[var(--color-text-primary)]">Safe multisig history</p>
@@ -1724,7 +1788,7 @@ export function MultisigPage() {
                   </p>
                 </div>
               </div>
-              <div className="max-h-[min(70vh,560px)] overflow-y-auto overflow-x-auto">
+              <div className="max-h-[min(85vh,840px)] overflow-y-auto overflow-x-auto">
                 {(chainId !== SEPOLIA_CHAIN_ID && chainId !== MAINNET_CHAIN_ID) && (
                   <p className="px-4 py-10 text-center text-sm text-[var(--color-text-secondary)]">
                     Switch to Sepolia or Ethereum mainnet to load history.
@@ -1739,7 +1803,7 @@ export function MultisigPage() {
                   (chainId === SEPOLIA_CHAIN_ID || chainId === MAINNET_CHAIN_ID) &&
                   !safeAddrForLink && (
                     <p className="px-4 py-10 text-center text-sm text-[var(--color-text-secondary)]">
-                      Enter your Safe address on the <span className="font-semibold">Transfer</span> tab first.
+                      Enter your Safe address on the <span className="font-semibold">Confidential Tx</span> page first.
                     </p>
                   )}
                 {hasSafeApiKey() &&
@@ -1767,7 +1831,7 @@ export function MultisigPage() {
                   safeMultisigHistory &&
                   safeMultisigHistory.length > 0 && (
                     <table className="w-full min-w-[520px] text-left text-[11px]">
-                      <thead className="sticky top-0 z-[1] bg-white border-b border-[var(--color-border-light)] text-[var(--color-text-tertiary)]">
+                      <thead className="sticky top-0 z-[1] bg-[var(--color-bg-white)] border-b border-[var(--color-border-light)] text-[var(--color-text-tertiary)]">
                         <tr>
                           <th className="px-3 py-2 font-semibold">When</th>
                           <th className="px-3 py-2 font-semibold">Status</th>
@@ -1783,7 +1847,7 @@ export function MultisigPage() {
                         {safeMultisigHistory.map((row) => (
                           <tr
                             key={row.safeTxHash}
-                            className="border-b border-[var(--color-border-light)]/70 hover:bg-orange-50/50"
+                            className="border-b border-[var(--color-border-light)]/70 hover:bg-[var(--color-bg-light)]"
                           >
                             <td className="px-3 py-2 whitespace-nowrap text-[var(--color-text-secondary)]">
                               {formatSafeHistoryDate(row)}
@@ -1792,7 +1856,7 @@ export function MultisigPage() {
                               {row.isExecuted ? (
                                 <span className="font-semibold text-emerald-700">Executed</span>
                               ) : (
-                                <span className="font-semibold text-amber-800">
+                                <span className="font-semibold text-emerald-800">
                                   Pending {row.confirmationCount}/{row.confirmationsRequired}
                                 </span>
                               )}
@@ -1828,7 +1892,7 @@ export function MultisigPage() {
             </div>
           )}
 
-          <div className="rounded-2xl border border-[var(--color-border-light)] bg-white/80 px-4 py-3 text-[11px] text-[var(--color-text-tertiary)] space-y-1.5 font-mono">
+          <div className="rounded-none border border-[var(--color-border-light)] bg-[var(--color-bg-white)]/80 px-4 py-3 text-[11px] text-[var(--color-text-tertiary)] space-y-1.5 font-mono">
             <p>
               <span className="font-sans font-semibold text-[var(--color-text-secondary)]">Helper </span>
               {helperAddress ?? '—'}
@@ -1840,30 +1904,6 @@ export function MultisigPage() {
           </div>
         </>
       )}
-
-      <div className="max-w-4xl mx-auto px-4 pt-10 pb-8 flex flex-col sm:flex-row items-center justify-center gap-5 border-t border-[var(--color-border-light)]/80">
-        <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--color-text-tertiary)]">Powered by</span>
-        <div className="flex items-center gap-8 flex-wrap justify-center">
-          <a
-            href="https://docs.safe.global/sdk/overview"
-            target="_blank"
-            rel="noreferrer"
-            className="flex items-center gap-2.5 opacity-90 hover:opacity-100 transition-opacity"
-          >
-            <img src="/safe.png" alt="" className="h-8 w-auto max-w-[160px] object-contain" />
-            <span className="text-xs font-bold text-[var(--color-text-secondary)] whitespace-nowrap">Safe SDK</span>
-          </a>
-          <span className="hidden sm:block h-7 w-px shrink-0 bg-[var(--color-border-light)]" aria-hidden />
-          <a
-            href="https://www.zama.org"
-            target="_blank"
-            rel="noreferrer"
-            className="flex items-center opacity-90 hover:opacity-100 transition-opacity"
-          >
-            <img src="/zama.png" alt="Zama" className="h-7 w-auto max-w-[130px] object-contain" />
-          </a>
-        </div>
-      </div>
     </main>
   );
 }

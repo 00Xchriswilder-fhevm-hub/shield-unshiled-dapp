@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { ConnectButton } from '@rainbow-me/rainbowkit';
 import { useAccount } from 'wagmi';
 import toast from 'react-hot-toast';
@@ -42,27 +43,27 @@ function TokenSection({
   }, [confBalance.handle]);
 
   return (
-    <div className="relative overflow-hidden rounded-3xl bg-white border border-[var(--color-border-light)] shadow-[var(--shadow-md)] hover:shadow-[var(--shadow-lg)] transition-shadow duration-200">
-      {/* Orange gradient header strip */}
+    <div className="premium-panel relative overflow-hidden transition-shadow duration-200">
+      {/* Accent gradient header strip */}
       <div className="gradient-card-header relative overflow-hidden px-6 py-4">
-        <div className="absolute -top-1/2 -right-1/4 w-64 h-64 bg-white/10 rounded-full" />
-        <div className="absolute -bottom-1/2 -left-1/4 w-48 h-48 bg-white/10 rounded-full" />
+        <div className="absolute -top-1/2 -right-1/4 w-64 h-64 bg-white/10 rounded-none" />
+        <div className="absolute -bottom-1/2 -left-1/4 w-48 h-48 bg-white/10 rounded-none" />
         <div className="relative flex items-center gap-3">
           <img src={tokenKey === 'usdc' ? '/usdc.svg' : '/usdt.svg'} alt="" className="w-14 h-14 object-contain shrink-0" />
           <div>
-            <h2 className="text-lg font-bold text-white">{title}</h2>
-            <p className="text-white/80 text-xs mt-0.5">{description}</p>
+            <h2 className="text-lg font-bold text-[var(--color-text-on-primary)]">{title}</h2>
+            <p className="text-[var(--color-text-on-primary)]/80 text-xs mt-0.5">{description}</p>
           </div>
         </div>
       </div>
-      {/* Content with orange left accent */}
+      {/* Content with primary left accent */}
       <div className="border-l-4 border-l-[var(--color-primary)] p-6 flex flex-col gap-6">
         <div className="grid grid-cols-2 gap-3">
-          <div className="p-4 rounded-2xl bg-gradient-to-br from-amber-50 to-orange-50 border border-amber-100/80">
-            <div className="text-[10px] font-semibold text-amber-700 uppercase tracking-wide">{config.underlyingSymbol}</div>
-            <div className="text-xl font-bold text-amber-800 mt-0.5">{balanceFormatted}</div>
+          <div className="p-4 rounded-none bg-gradient-to-br from-emerald-50 to-teal-50 border border-emerald-100/80">
+            <div className="text-[10px] font-semibold text-emerald-700 uppercase tracking-wide">{config.underlyingSymbol}</div>
+            <div className="text-xl font-bold text-emerald-900 mt-0.5">{balanceFormatted}</div>
           </div>
-          <div className="p-4 rounded-2xl bg-[var(--color-bg-light)] border border-[var(--color-border-light)]">
+          <div className="p-4 rounded-none bg-[var(--color-bg-light)] border border-[var(--color-border-light)]">
             <div className="text-[10px] font-semibold text-[var(--color-text-secondary)] uppercase tracking-wide">{config.symbol}</div>
             <div className="text-xl font-bold text-[var(--color-text-primary)] mt-0.5">
               {confBalance.decryptedBalance !== null
@@ -72,7 +73,7 @@ function TokenSection({
                   : '0.00'}
             </div>
             {confBalance.hasBalance && !confBalance.isDecrypted && confBalance.fheReady && (
-              <Button size="sm" variant="ghost" className="mt-2 shadow-md border border-[var(--color-border-light)] bg-white hover:bg-gray-50" onClick={() => confBalance.decrypt()} loading={confBalance.isDecrypting}>
+              <Button size="sm" variant="ghost" className="mt-2 shadow-md border border-[var(--color-border-light)] bg-[var(--color-bg-white)] hover:bg-[var(--color-bg-light)]" onClick={() => confBalance.decrypt()} loading={confBalance.isDecrypting}>
                 Decrypt
               </Button>
             )}
@@ -80,7 +81,7 @@ function TokenSection({
         </div>
         <div>
           <div className="flex items-center gap-2 mb-2">
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 text-xs font-semibold border border-emerald-100">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-none bg-emerald-50 text-emerald-700 text-xs font-semibold border border-emerald-100">
               Wrap {config.underlyingSymbol} → {config.symbol}
             </span>
           </div>
@@ -125,7 +126,7 @@ function TokenSection({
         </div>
         <div className="pt-2 border-t border-[var(--color-border-light)]">
           <div className="flex items-center gap-2 mb-2">
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-orange-50 text-orange-700 text-xs font-semibold border border-orange-100">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-none bg-emerald-50 text-emerald-800 text-xs font-semibold border border-emerald-100">
               Unwrap {config.symbol} → {config.underlyingSymbol}
             </span>
           </div>
@@ -211,17 +212,17 @@ function TransferSection({ tokenKey }: { tokenKey: TokenKey }) {
   const [amount, setAmount] = useState('');
 
   return (
-    <div className="relative overflow-hidden rounded-3xl bg-white border border-[var(--color-border-light)] shadow-[var(--shadow-md)] hover:shadow-[var(--shadow-lg)] transition-shadow duration-200">
+    <div className="premium-panel relative overflow-hidden transition-shadow duration-200">
       <div className="gradient-card-header relative overflow-hidden px-6 py-4">
-        <div className="absolute -top-1/2 -right-1/4 w-64 h-64 bg-white/10 rounded-full" />
-        <div className="absolute -bottom-1/2 -left-1/4 w-48 h-48 bg-white/10 rounded-full" />
+        <div className="absolute -top-1/2 -right-1/4 w-64 h-64 bg-white/10 rounded-none" />
+        <div className="absolute -bottom-1/2 -left-1/4 w-48 h-48 bg-white/10 rounded-none" />
         <div className="relative flex items-center gap-3">
-          <div className="w-11 h-11 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
-            <Send className="w-6 h-6 text-white" />
+          <div className="w-11 h-11 rounded-none bg-black/10 backdrop-blur-sm flex items-center justify-center">
+            <Send className="w-6 h-6 text-[var(--color-text-on-primary)]" />
           </div>
           <div>
-            <h2 className="text-lg font-bold text-white">Send {config.symbol}</h2>
-            <p className="text-white/80 text-xs mt-0.5">
+            <h2 className="text-lg font-bold text-[var(--color-text-on-primary)]">Send {config.symbol}</h2>
+            <p className="text-[var(--color-text-on-primary)]/80 text-xs mt-0.5">
               Transfer confidential {config.symbol}. Amount is encrypted on-chain.
             </p>
           </div>
@@ -289,31 +290,38 @@ export function ShieldUnshieldPage() {
   const { isConnected } = useAccount();
 
   return (
-    <main className="max-w-4xl mx-auto px-4 py-8">
+    <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:py-10">
         {!isConnected ? (
           <div className="flex flex-col items-center">
             {/* Hero card */}
-            <Card variant="elevated" padding="lg" className="w-full max-w-xl text-center overflow-hidden relative">
-              <div className="absolute inset-0 bg-gradient-to-br from-[var(--color-primary)]/5 via-transparent to-[var(--color-primary)]/10 pointer-events-none rounded-xl" />
+            <Card variant="elevated" padding="lg" className="w-full max-w-3xl text-center overflow-hidden relative">
+              <div className="absolute inset-0 bg-gradient-to-br from-[var(--color-primary)]/5 via-transparent to-[var(--color-primary)]/10 pointer-events-none rounded-none" />
               <div className="relative">
-                <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-[var(--color-primary)]/15 text-[var(--color-primary)] mb-6">
+                <div className="inline-flex items-center justify-center w-16 h-16 rounded-none bg-[var(--color-primary)]/15 text-[var(--color-primary)] mb-6">
                   <Shield className="w-8 h-8" strokeWidth={2} />
                 </div>
                 <h2 className="text-2xl md:text-3xl font-bold text-[var(--color-text-primary)] tracking-tight mb-2">
-                  Shield your tokens. Send privately.
+                  Shield tokens. Spend from your Safe privately.
                 </h2>
                 <p className="text-[var(--color-text-secondary)] text-base mb-8 max-w-md mx-auto">
-                  Wrap USDC or USDT into confidential tokens, unwrap back anytime, and transfer without revealing amounts. Connect your wallet on Sepolia to get started.
+                  Wrap USDC or USDT into ERC-7984 confidential balances, transfer privately, then use{' '}
+                  <span className="font-semibold text-[var(--color-text-primary)]">Confidential Tx</span> to propose multisig spends through Safe with encrypted amounts.
                 </p>
                 <div className="flex flex-wrap justify-center gap-3 mb-8">
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-800 text-xs font-medium border border-emerald-100">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-none bg-emerald-50 text-emerald-800 text-xs font-medium border border-emerald-100">
                     <Coins className="w-3.5 h-3.5" /> Wrap & unwrap
                   </span>
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--color-info-bg)] text-[var(--color-info)] text-xs font-medium border border-blue-100">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-none bg-[var(--color-info-bg)] text-[var(--color-info)] text-xs font-medium border border-blue-100">
                     <Lock className="w-3.5 h-3.5" /> Private transfers
                   </span>
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-50 text-amber-800 text-xs font-medium border border-amber-100">
-                    Sepolia
+                  <Link
+                    to="/transactions"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-none bg-[var(--color-primary)]/10 text-[var(--color-primary)] text-xs font-semibold border border-[var(--color-primary)]/25 hover:bg-[var(--color-primary)]/15 transition-colors"
+                  >
+                    Confidential Safe tx →
+                  </Link>
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-none bg-[var(--color-bg-light)] text-[var(--color-text-secondary)] text-xs font-medium border border-[var(--color-border-light)]">
+                    Sepolia / Mainnet
                   </span>
                 </div>
                 <div className="flex flex-col items-center gap-3">
@@ -325,9 +333,9 @@ export function ShieldUnshieldPage() {
               </div>
             </Card>
             {/* Steps */}
-            <div className="mt-10 grid grid-cols-1 sm:grid-cols-3 gap-4 w-full max-w-2xl">
-              <div className="flex items-start gap-3 p-4 rounded-xl bg-white/80 border border-[var(--color-border-light)]">
-                <div className="flex-shrink-0 w-10 h-10 rounded-xl bg-[var(--color-primary)]/10 flex items-center justify-center">
+            <div className="mt-10 grid grid-cols-1 sm:grid-cols-3 gap-4 w-full max-w-4xl">
+              <div className="premium-panel-soft flex items-start gap-3 p-4">
+                <div className="flex-shrink-0 w-10 h-10 rounded-none bg-[var(--color-primary)]/10 flex items-center justify-center">
                   <Wallet className="w-5 h-5 text-[var(--color-primary)]" />
                 </div>
                 <div>
@@ -335,8 +343,8 @@ export function ShieldUnshieldPage() {
                   <div className="text-xs text-[var(--color-text-secondary)] mt-0.5">Connect your wallet on Sepolia.</div>
                 </div>
               </div>
-              <div className="flex items-start gap-3 p-4 rounded-xl bg-white/80 border border-[var(--color-border-light)]">
-                <div className="flex-shrink-0 w-10 h-10 rounded-xl bg-emerald-100 flex items-center justify-center">
+              <div className="premium-panel-soft flex items-start gap-3 p-4">
+                <div className="flex-shrink-0 w-10 h-10 rounded-none bg-emerald-100 flex items-center justify-center">
                   <Shield className="w-5 h-5 text-emerald-700" />
                 </div>
                 <div>
@@ -344,8 +352,8 @@ export function ShieldUnshieldPage() {
                   <div className="text-xs text-[var(--color-text-secondary)] mt-0.5">Convert between public and confidential tokens.</div>
                 </div>
               </div>
-              <div className="flex items-start gap-3 p-4 rounded-xl bg-white/80 border border-[var(--color-border-light)]">
-                <div className="flex-shrink-0 w-10 h-10 rounded-xl bg-[var(--color-info-bg)] flex items-center justify-center">
+              <div className="premium-panel-soft flex items-start gap-3 p-4">
+                <div className="flex-shrink-0 w-10 h-10 rounded-none bg-[var(--color-info-bg)] flex items-center justify-center">
                   <Send className="w-5 h-5 text-[var(--color-info)]" />
                 </div>
                 <div>
@@ -357,13 +365,19 @@ export function ShieldUnshieldPage() {
           </div>
         ) : (
           <div className="space-y-8">
-            <div className="rounded-2xl bg-gradient-to-r from-amber-50/80 via-orange-50/50 to-amber-50/80 border border-amber-100/60 px-5 py-3">
-              <p className="text-sm text-[var(--color-text-secondary)]">
-                Wrap USDC or USDT into confidential tokens (cUSDC, cUSDT), unwrap back to plain tokens, or send confidential tokens to another address.
+            <div className="premium-banner px-5 py-4">
+              <p className="section-kicker">Shield · Unshield</p>
+              <p className="mt-1 text-sm text-[var(--color-text-secondary)]">
+                Wrap USDC or USDT into confidential tokens (cUSDC, cUSDT), unwrap back to plain tokens, send privately,
+                or fund your Safe then continue on{' '}
+                <Link to="/transactions" className="font-semibold text-[var(--color-primary)] underline underline-offset-2">
+                  Confidential Tx
+                </Link>
+                .
               </p>
             </div>
             {isMainnet && (
-              <div className="rounded-xl bg-amber-50 border border-amber-200 px-4 py-3">
+              <div className="rounded-none bg-amber-50 border border-amber-200 px-4 py-3">
                 <p className="text-sm font-medium text-amber-800">
                   Mainnet: Decrypt, unwrap, and transfer require the Zama relayer (for encryption). You can still wrap. Contact Zama for mainnet relayer API access.
                 </p>
