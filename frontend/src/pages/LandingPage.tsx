@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ConnectButton } from '@rainbow-me/rainbowkit';
+import { WalletConnectControl } from '../components/WalletConnectControl';
 import { ArrowRight, Building2, CheckCircle2, Layers, Lock, Shield, Users } from 'lucide-react';
 import { useAccount } from 'wagmi';
 import { Button } from '../components/ui/Button';
@@ -12,8 +12,8 @@ export function LandingPage() {
   const navigate = useNavigate();
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:py-12">
-      <section className="premium-panel px-6 py-7 sm:px-8 sm:py-9">
+    <main className="mx-auto max-w-6xl px-3 py-6 sm:px-6 sm:py-8 lg:py-12">
+      <section className="premium-panel px-4 py-6 sm:px-8 sm:py-9">
         <div className="grid gap-8 lg:grid-cols-[1.2fr_0.8fr] lg:items-center">
           <div className="space-y-5">
             <p className="premium-chip inline-flex items-center gap-2 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider">
@@ -62,7 +62,7 @@ export function LandingPage() {
 
             <div className="flex flex-col items-center gap-3 pt-1 sm:flex-row sm:justify-start">
               {!isConnected ? (
-                <ConnectButton />
+                <WalletConnectControl size="md" />
               ) : (
                 <Button type="button" className="gap-2" onClick={() => navigate('/transactions')}>
                   Open confidential Safe flow <ArrowRight className="h-4 w-4" />
@@ -133,7 +133,7 @@ export function LandingPage() {
         </Card>
       </section>
 
-      <section className="mt-10 rounded-none border border-[var(--color-border-light)] bg-[var(--color-bg-white)] px-6 py-8 shadow-[var(--shadow-sm)]">
+      <section className="mt-10 rounded-none border border-[var(--color-border-light)] bg-[var(--color-bg-white)] px-4 py-6 shadow-[var(--shadow-sm)] sm:px-6 sm:py-8">
         <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex items-start gap-4">
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-none bg-[var(--color-primary)]/15 text-[var(--color-primary)]">

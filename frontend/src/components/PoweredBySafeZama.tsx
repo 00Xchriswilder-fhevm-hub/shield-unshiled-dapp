@@ -18,13 +18,13 @@ export function PoweredBySafeZama({ className, footnote, dense }: PoweredBySafeZ
       <div
         className={cn(
           'flex flex-col items-center justify-center gap-4 sm:flex-row sm:flex-wrap sm:gap-6',
-          dense ? 'px-4 py-5' : 'px-4 py-8'
+          dense ? 'px-3 py-4 sm:px-4 sm:py-5' : 'px-3 py-6 sm:px-4 sm:py-8'
         )}
       >
         <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--color-text-tertiary)]">
           Powered by
         </span>
-        <div className="flex flex-wrap items-center justify-center gap-8">
+        <div className="flex flex-wrap items-center justify-center gap-5 sm:gap-8">
           <a
             href="https://docs.safe.global/sdk/overview"
             target="_blank"

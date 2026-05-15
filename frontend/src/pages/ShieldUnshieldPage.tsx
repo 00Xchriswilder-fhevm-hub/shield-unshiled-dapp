@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { ConnectButton } from '@rainbow-me/rainbowkit';
+import { WalletConnectControl } from '../components/WalletConnectControl';
 import { useAccount } from 'wagmi';
 import toast from 'react-hot-toast';
 import { Shield, ShieldOff, Send, Wallet, Lock, Coins } from 'lucide-react';
@@ -45,7 +45,7 @@ function TokenSection({
   return (
     <div className="premium-panel relative overflow-hidden transition-shadow duration-200">
       {/* Accent gradient header strip */}
-      <div className="gradient-card-header relative overflow-hidden px-6 py-4">
+      <div className="gradient-card-header relative overflow-hidden px-4 py-3 sm:px-6 sm:py-4">
         <div className="absolute -top-1/2 -right-1/4 w-64 h-64 bg-white/10 rounded-none" />
         <div className="absolute -bottom-1/2 -left-1/4 w-48 h-48 bg-white/10 rounded-none" />
         <div className="relative flex items-center gap-3">
@@ -57,8 +57,8 @@ function TokenSection({
         </div>
       </div>
       {/* Content with primary left accent */}
-      <div className="border-l-4 border-l-[var(--color-primary)] p-6 flex flex-col gap-6">
-        <div className="grid grid-cols-2 gap-3">
+      <div className="border-l-4 border-l-[var(--color-primary)] p-4 sm:p-6 flex flex-col gap-6">
+        <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-3">
           <div className="p-4 rounded-none bg-gradient-to-br from-emerald-50 to-teal-50 border border-emerald-100/80">
             <div className="text-[10px] font-semibold text-emerald-700 uppercase tracking-wide">{config.underlyingSymbol}</div>
             <div className="text-xl font-bold text-emerald-900 mt-0.5">{balanceFormatted}</div>
@@ -213,7 +213,7 @@ function TransferSection({ tokenKey }: { tokenKey: TokenKey }) {
 
   return (
     <div className="premium-panel relative overflow-hidden transition-shadow duration-200">
-      <div className="gradient-card-header relative overflow-hidden px-6 py-4">
+      <div className="gradient-card-header relative overflow-hidden px-4 py-3 sm:px-6 sm:py-4">
         <div className="absolute -top-1/2 -right-1/4 w-64 h-64 bg-white/10 rounded-none" />
         <div className="absolute -bottom-1/2 -left-1/4 w-48 h-48 bg-white/10 rounded-none" />
         <div className="relative flex items-center gap-3">
@@ -228,7 +228,7 @@ function TransferSection({ tokenKey }: { tokenKey: TokenKey }) {
           </div>
         </div>
       </div>
-      <div className="border-l-4 border-l-[var(--color-primary)] p-6 flex flex-col gap-4">
+      <div className="border-l-4 border-l-[var(--color-primary)] p-4 sm:p-6 flex flex-col gap-4">
         <Input
           label="Recipient address"
           placeholder="0x..."
@@ -290,7 +290,7 @@ export function ShieldUnshieldPage() {
   const { isConnected } = useAccount();
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:py-10">
+    <main className="mx-auto max-w-6xl px-3 py-6 sm:px-6 sm:py-8 lg:py-10">
         {!isConnected ? (
           <div className="flex flex-col items-center">
             {/* Hero card */}
@@ -325,7 +325,7 @@ export function ShieldUnshieldPage() {
                   </span>
                 </div>
                 <div className="flex flex-col items-center gap-3">
-                  <ConnectButton />
+                  <WalletConnectControl size="md" />
                   <p className="text-xs text-[var(--color-text-tertiary)]">
                     You’ll need a Sepolia wallet and some test USDC/USDT.
                   </p>
@@ -365,7 +365,7 @@ export function ShieldUnshieldPage() {
           </div>
         ) : (
           <div className="space-y-8">
-            <div className="premium-banner px-5 py-4">
+            <div className="premium-banner px-4 py-4 sm:px-5">
               <p className="section-kicker">Shield · Unshield</p>
               <p className="mt-1 text-sm text-[var(--color-text-secondary)]">
                 Wrap USDC or USDT into confidential tokens (cUSDC, cUSDT), unwrap back to plain tokens, send privately,

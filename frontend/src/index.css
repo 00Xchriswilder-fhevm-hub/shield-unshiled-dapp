@@ -135,9 +135,23 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* App root: constrain width so wide children cannot force horizontal panning */
+#root {
+  min-height: 100dvh;
+  min-width: 0;
+  isolation: isolate;
+}
+
 @layer base {
   * {
     border-color: var(--border);
+  }
+
+  button,
+  a,
+  summary,
+  [role='button'] {
+    -webkit-tap-highlight-color: transparent;
   }
 
   /*
@@ -212,17 +226,6 @@ html[data-theme='dark'] .premium-banner {
 
 html[data-theme='dark'] .premium-chip {
   color: var(--color-text-primary);
-}
-
-/* Shell header: unify RainbowKit wallet / network controls */
-.app-shell-header [data-rk] button {
-  font-weight: 700 !important;
-  letter-spacing: 0.02em !important;
-  font-size: 0.8125rem !important;
-}
-
-.app-shell-header [data-rk] [role='button'] {
-  font-weight: 700 !important;
 }
 
 .surface-card {

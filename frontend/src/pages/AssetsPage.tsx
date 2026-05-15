@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { ConnectButton } from '@rainbow-me/rainbowkit';
+import { WalletConnectControl } from '../components/WalletConnectControl';
 import { useAccount, useChainId } from 'wagmi';
 import toast from 'react-hot-toast';
 import { Boxes, ArrowRight, Copy, RefreshCw } from 'lucide-react';
@@ -252,7 +252,7 @@ export function AssetsPage() {
   const chainOk = chainId === SEPOLIA_CHAIN_ID || chainId === MAINNET_CHAIN_ID;
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-8 pb-32 sm:px-6 lg:py-10">
+    <main className="mx-auto max-w-6xl px-3 py-6 sm:px-6 sm:py-8 lg:py-10">
       {!isConnected ? (
         <Card variant="elevated" padding="lg" className="max-w-xl mx-auto text-center">
           <div className="inline-flex rounded-none bg-[var(--color-primary)]/12 p-3 text-[var(--color-primary)] mb-4">
@@ -263,12 +263,12 @@ export function AssetsPage() {
             Connect as a Safe owner to see ciphertext handles held by your Safe and self-decrypt with EIP-712.
           </p>
           <div className="mt-6 flex justify-center">
-            <ConnectButton />
+            <WalletConnectControl size="md" />
           </div>
         </Card>
       ) : (
         <div className="space-y-8">
-          <div className="premium-banner px-5 py-4">
+          <div className="premium-banner px-4 py-4 sm:px-5">
             <p className="section-kicker">Assets workspace</p>
             <h1 className="mt-1 text-lg font-bold text-[var(--color-text-primary)]">Confidential holdings on your Safe</h1>
             <p className="mt-1 text-sm text-[var(--color-text-secondary)] max-w-3xl leading-relaxed">

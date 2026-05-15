@@ -206,7 +206,7 @@ export function OverviewExperience() {
         <div
           role="tablist"
           aria-label="Overview lenses"
-          className="flex flex-wrap gap-0 border-b border-[var(--color-border-light)] bg-[var(--color-bg-light)]/80"
+          className="flex flex-nowrap gap-0 overflow-x-auto overscroll-x-contain border-b border-[var(--color-border-light)] bg-[var(--color-bg-light)]/80 [-ms-overflow-style:none] [scrollbar-width:none] sm:flex-wrap sm:overflow-visible [&::-webkit-scrollbar]:hidden"
         >
           {FLOWS.map((f, i) => {
             const Icon = f.icon;
@@ -219,7 +219,7 @@ export function OverviewExperience() {
                 aria-selected={selected}
                 onClick={() => setTab(i)}
                 className={cn(
-                  'flex flex-1 min-w-[140px] items-center justify-center gap-2 px-4 py-3 text-left text-xs font-bold uppercase tracking-wide transition-colors outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] focus-visible:ring-inset sm:min-w-0 sm:flex-none sm:justify-start',
+                  'flex min-w-[10.75rem] shrink-0 items-center justify-center gap-2 px-3 py-3 text-left text-[11px] font-bold uppercase tracking-wide transition-colors outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] focus-visible:ring-inset sm:min-w-0 sm:flex-1 sm:px-4',
                   selected
                     ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
                     : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-white)]'
@@ -232,8 +232,8 @@ export function OverviewExperience() {
           })}
         </div>
 
-        <div className="grid gap-6 p-6 lg:grid-cols-[1fr_1.05fr] lg:items-center">
-          <div className="space-y-3 border border-[var(--color-border-light)] bg-[var(--color-bg-white)] p-5 shadow-[var(--shadow-sm)]">
+        <div className="grid gap-6 p-4 sm:p-6 lg:grid-cols-[1fr_1.05fr] lg:items-center">
+          <div className="space-y-3 border border-[var(--color-border-light)] bg-[var(--color-bg-white)] p-4 shadow-[var(--shadow-sm)] sm:p-5">
             <h3 className="text-lg font-bold text-[var(--color-text-primary)]">{FLOWS[tab].title}</h3>
             <p className="text-sm leading-relaxed text-[var(--color-text-secondary)]">{FLOWS[tab].body}</p>
             <ul className="space-y-2 border-t border-[var(--color-border-light)] pt-4 text-[12px] text-[var(--color-text-secondary)]">

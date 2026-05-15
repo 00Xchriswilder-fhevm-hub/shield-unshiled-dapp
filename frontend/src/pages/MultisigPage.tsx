@@ -953,9 +953,9 @@ export function MultisigPage({ view = 'transfer' }: { view?: 'transfer' | 'histo
   };
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-8 pb-32 sm:px-6 sm:pb-10 lg:py-10 space-y-8 relative">
+    <main className="mx-auto max-w-6xl space-y-8 px-3 py-6 sm:px-6 sm:pb-10 sm:py-8 lg:py-10 relative">
       <HowItWorksPanel />
-      <div className="premium-banner px-5 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div className="premium-banner flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
         <div className="flex items-start gap-3">
           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-none bg-[var(--color-primary)]/15 text-[var(--color-primary)]">
             <Shield className="h-6 w-6" strokeWidth={2} />
@@ -974,7 +974,7 @@ export function MultisigPage({ view = 'transfer' }: { view?: 'transfer' | 'histo
       </div>
 
       {!isConnected ? (
-        <div className="premium-panel relative overflow-hidden p-10 text-center">
+        <div className="premium-panel relative overflow-hidden p-6 text-center sm:p-10">
           <Lock className="h-10 w-10 mx-auto text-[var(--color-primary)]/50 mb-3" />
           <p className="text-[var(--color-text-secondary)] font-medium">Connect a wallet that is a multisig owner to encrypt and submit helper / ACL transactions.</p>
         </div>
@@ -1152,7 +1152,7 @@ export function MultisigPage({ view = 'transfer' }: { view?: 'transfer' | 'histo
 
             {activeStep === 1 && (
               <div className="premium-panel relative overflow-hidden transition-shadow duration-200">
-                <div className="gradient-card-header relative overflow-hidden px-6 py-4">
+                <div className="gradient-card-header relative overflow-hidden px-4 py-3 sm:px-6 sm:py-4">
                   <div className="absolute -top-1/2 -right-1/4 w-64 h-64 bg-black/10 rounded-none" />
                   <div className="relative flex items-center gap-3">
                     <div className="w-11 h-11 rounded-none bg-black/10 backdrop-blur-sm flex items-center justify-center">
@@ -1164,7 +1164,7 @@ export function MultisigPage({ view = 'transfer' }: { view?: 'transfer' | 'histo
                     </div>
                   </div>
                 </div>
-                <div className="border-l-4 border-l-[var(--color-primary)] p-6 flex flex-col gap-5 bg-[var(--color-surface-accent)]/50">
+                <div className="border-l-4 border-l-[var(--color-primary)] p-4 sm:p-6 flex flex-col gap-5 bg-[var(--color-surface-accent)]/50">
               <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:gap-6">
                 <div className="w-full max-w-[12rem] shrink-0">
                   <label className="block text-[10px] font-semibold text-[var(--color-text-secondary)] uppercase tracking-wide mb-1.5">Token</label>
@@ -1300,7 +1300,7 @@ export function MultisigPage({ view = 'transfer' }: { view?: 'transfer' | 'histo
 
             {activeStep === 2 && encrypted && (
               <div className="premium-panel relative overflow-hidden">
-                <div className="gradient-card-header relative overflow-hidden px-6 py-4">
+                <div className="gradient-card-header relative overflow-hidden px-4 py-3 sm:px-6 sm:py-4">
                   <div className="relative flex items-center gap-3">
                     <div className="w-11 h-11 rounded-none bg-black/10 backdrop-blur-sm flex items-center justify-center">
                       <Layers className="w-6 h-6 text-[var(--color-text-on-primary)]" />
@@ -1311,7 +1311,7 @@ export function MultisigPage({ view = 'transfer' }: { view?: 'transfer' | 'histo
                     </div>
                   </div>
                 </div>
-                <div className="border-l-4 border-l-[var(--color-primary)] p-6 space-y-6">
+                <div className="border-l-4 border-l-[var(--color-primary)] p-4 sm:p-6 space-y-6">
                   <div className="rounded-none border border-[var(--color-primary)] bg-emerald-50/50 ring-2 ring-[var(--color-primary)]/20 p-4 transition-all">
                     <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
                       <span className="inline-flex items-center gap-2 text-sm font-bold text-[var(--color-text-primary)]">
@@ -1351,7 +1351,7 @@ export function MultisigPage({ view = 'transfer' }: { view?: 'transfer' | 'histo
 
             {activeStep === 3 && encrypted && (
               <div className="premium-panel relative overflow-hidden">
-                <div className="gradient-card-header relative overflow-hidden px-6 py-4">
+                <div className="gradient-card-header relative overflow-hidden px-4 py-3 sm:px-6 sm:py-4">
                   <div className="relative flex items-center gap-3">
                     <div className="w-11 h-11 rounded-none bg-black/10 backdrop-blur-sm flex items-center justify-center">
                       <Layers className="w-6 h-6 text-[var(--color-text-on-primary)]" />
@@ -1362,7 +1362,7 @@ export function MultisigPage({ view = 'transfer' }: { view?: 'transfer' | 'histo
                     </div>
                   </div>
                 </div>
-                <div className="border-l-4 border-l-[var(--color-primary)] p-6 space-y-6">
+                <div className="border-l-4 border-l-[var(--color-primary)] p-4 sm:p-6 space-y-6">
                   <div
                     className={cn(
                       'rounded-none border p-4 transition-all',
@@ -1413,7 +1413,7 @@ export function MultisigPage({ view = 'transfer' }: { view?: 'transfer' | 'histo
             {/* Step 4 Safe + optional verify */}
             {activeStep === 4 && (encrypted || cosignerOnlyMode || resumeSafeStepUi) && (
               <div className="premium-panel relative overflow-hidden transition-shadow ring-2 ring-[var(--color-primary)]/25">
-              <div className="gradient-card-header relative overflow-hidden px-6 py-4">
+              <div className="gradient-card-header relative overflow-hidden px-4 py-3 sm:px-6 sm:py-4">
                 <div className="absolute -bottom-1/2 -left-1/4 w-48 h-48 bg-black/10 rounded-none" />
                 <div className="relative flex items-center gap-3">
                   <div className="w-11 h-11 rounded-none bg-black/10 backdrop-blur-sm flex items-center justify-center">

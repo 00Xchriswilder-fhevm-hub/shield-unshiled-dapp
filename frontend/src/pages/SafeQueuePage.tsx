@@ -51,8 +51,8 @@ export function SafeQueuePage() {
   const list = pendingQuery.data ?? [];
 
   return (
-    <main className="mx-auto max-w-4xl px-4 py-8 sm:px-6 lg:py-10">
-      <div className="premium-panel px-6 py-7 sm:px-8 sm:py-9">
+    <main className="mx-auto max-w-4xl px-3 py-6 sm:px-6 sm:py-8 lg:py-10">
+      <div className="premium-panel px-4 py-6 sm:px-8 sm:py-9">
         <p className="premium-chip inline-flex items-center gap-2 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider">
           <ClipboardList className="h-3.5 w-3.5" aria-hidden />
           Transactions
