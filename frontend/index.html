@@ -9,9 +9,7 @@
         try {
           var k = 'shield-unshield:theme-mode';
           var s = localStorage.getItem(k);
-          var prefersDark =
-            window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-          var mode = s === 'dark' ? 'dark' : s === 'light' ? 'light' : prefersDark ? 'dark' : 'light';
+          var mode = s === 'dark' ? 'dark' : 'light';
           var root = document.documentElement;
           root.setAttribute('data-theme', mode);
           root.style.colorScheme = mode === 'dark' ? 'dark' : 'light';
