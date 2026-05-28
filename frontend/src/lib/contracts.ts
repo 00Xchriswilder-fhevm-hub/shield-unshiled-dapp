@@ -22,6 +22,37 @@ function checksum(addr: string): `0x${string}` {
   }
 }
 
+const ADDR_ZERO = '0x0000000000000000000000000000000000000000' as const;
+
+/** True when env placeholders or invalid values must not replace hardcoded Sepolia defaults. */
+function looksUnsetOrPlaceholder(raw: string | undefined): boolean {
+  if (raw === undefined || raw === null) return true;
+  const t = typeof raw === 'string' ? raw.trim() : '';
+  if (!t || t.toLowerCase() === ADDR_ZERO) return true;
+  if (/^0x\.+\.?$/i.test(t)) return true;
+  if (t.length < 42) return true;
+  try {
+    void getAddress(t);
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+/** Prefer first valid checksummed address; fallback when env is missing / placeholder / zero. */
+function pickAddress(primary: string | undefined, aliases: readonly (string | undefined)[], fallback: string): `0x${string}` {
+  const cands = [primary, ...aliases];
+  for (const c of cands) {
+    if (!c || looksUnsetOrPlaceholder(c)) continue;
+    try {
+      return getAddress(c.trim()) as `0x${string}`;
+    } catch {
+      continue;
+    }
+  }
+  return checksum(fallback);
+}
+
 /** Mainnet: Token–Wrapper pairs (EIP-55 checksummed); optional env overrides */
 const MAINNET_CONTRACTS = {
   BRON: checksum(env.VITE_MAINNET_BRON_ADDRESS || '0xBA2C598E11eD093079cC324FCa5BbbA99F616E83'),
@@ -40,12 +71,21 @@ const MAINNET_CONTRACTS = {
   CONF_ZAMA: checksum(env.VITE_MAINNET_CONF_ZAMA_ADDRESS || '0x80CB147Fd86dC6dEe3Eee7e4Cee33d1397d98071'),
 } as const;
 
-/** Testnet: from env (Sepolia) */
+/** Sepolia hardcoded pairs (always valid fallbacks — env overrides when set correctly). */
+const SEPOLIA_CIRCLE_USDC = '0x1c7D4B196Cb0C7B01D743Fbc6116a902379C7238';
+/** Your Sepolia USDT + cUSDT deployment */
+const SEPOLIA_DEFAULT_USDT = '0xa7dA08FafDC9097Cc0E7D4f113A61e31d7e8e9b0';
+const SEPOLIA_DEFAULT_CONF_USDT = '0x4E7B06D78965594eB5EF5414c357ca21E1554491';
+
 const SEPOLIA_CONTRACTS = {
-  USDC: checksum(env.VITE_USDC_ADDRESS || '0x0000000000000000000000000000000000000000'),
-  CONF_USDC: checksum(env.VITE_CONF_USDC_ADDRESS || '0x0000000000000000000000000000000000000000'),
-  USDT: checksum(env.VITE_USDT_ADDRESS || '0x0000000000000000000000000000000000000000'),
-  CONF_USDT: checksum(env.VITE_CONF_USDT_ADDRESS || '0x0000000000000000000000000000000000000000'),
+  USDC: pickAddress(
+    env.VITE_USDC_ADDRESS,
+    [env.VITE_SEPOLIA_USDC_ADDRESS],
+    SEPOLIA_CIRCLE_USDC
+  ),
+  CONF_USDC: pickAddress(env.VITE_CONF_USDC_ADDRESS, [env.VITE_SEPOLIA_CONF_USDC_ADDRESS, env.VITE_SEPOLIA_CONF_USDC], ADDR_ZERO),
+  USDT: pickAddress(env.VITE_USDT_ADDRESS, [], SEPOLIA_DEFAULT_USDT),
+  CONF_USDT: pickAddress(env.VITE_CONF_USDT_ADDRESS, [], SEPOLIA_DEFAULT_CONF_USDT),
 } as const;
 
 export const CONTRACTS = isMainnet ? MAINNET_CONTRACTS : SEPOLIA_CONTRACTS;

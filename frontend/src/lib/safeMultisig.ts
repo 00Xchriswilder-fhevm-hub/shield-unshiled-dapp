@@ -3,7 +3,20 @@ import SafeApiKit from '@safe-global/api-kit';
 import type { SafeMultisigConfirmationResponse } from '@safe-global/types-kit';
 import { decodeFunctionData, encodeFunctionData, getAddress, parseAbi } from 'viem';
 import type { Abi } from 'viem';
+import {
+  delegateForUserDecryptionContract,
+  revokeDelegationContract,
+} from '@zama-fhe/sdk';
 import { ACL_ABI, CONF_TOKEN_ABI, FHEVM_MULTISIG_HELPER_ABI, getAclProxyForChainId } from './contracts';
+import { buildSafeTransactionDetails, type SafeTransactionDetails } from './safeTxDecode';
+
+export type { SafeTransactionDetails, DecodedSafeAction, DecodedParam } from './safeTxDecode';
+export {
+  buildSafeTransactionDetails,
+  contractLabelForAddress,
+  findConfidentialTransferHandleInDetails,
+  detailsTargetsConfidentialToken,
+} from './safeTxDecode';
 
 function getEip1193(): unknown {
   return (window as unknown as { ethereum?: unknown }).ethereum;
@@ -123,6 +136,20 @@ export async function findPendingSafeTxHashByCalldata(params: {
     return d === want;
   });
   return match?.safeTxHash ?? null;
+}
+
+/** Full tx breakdown for UI (multiSend inner calls, decoded params) — same STS record as status. */
+export async function fetchSafeTransactionDetails(
+  chainId: number,
+  safeTxHash: string
+): Promise<SafeTransactionDetails | null> {
+  try {
+    const apiKit = createApiKit(chainId);
+    const tx = await apiKit.getTransaction(safeTxHash);
+    return buildSafeTransactionDetails(chainId, tx as unknown as Record<string, unknown>);
+  } catch {
+    return null;
+  }
 }
 
 export async function getSafeTransactionStatus(
@@ -261,6 +288,10 @@ export type SafeMultisigHistoryItem = {
 const HISTORY_LOCAL_DECODE_ABIS: Abi[] = [
   CONF_TOKEN_ABI,
   ACL_ABI,
+  parseAbi([
+    'function delegateForUserDecryption(address delegate, address contractAddress, uint64 expirationDate)',
+    'function revokeDelegationForUserDecryption(address delegate, address contractAddress)',
+  ]),
   FHEVM_MULTISIG_HELPER_ABI,
   parseAbi([
     'function transfer(address to, uint256 amount)',
@@ -421,6 +452,108 @@ export async function proposeSafeTransaction(params: {
     origin: 'shield-unshield-dapp',
   });
   return { safeTxHash };
+}
+
+/** uint64 sentinel for permanent decryption delegation (\`2^64-1\`). Matches Zama SDK default when expiry is omitted. */
+export const ACL_PERMANENT_DELEGATION_EXPIRY_UINT64 = BigInt('18446744073709551615');
+
+/** Default on-chain delegation lifetime for new grant proposals in this app. */
+export const DELEGATION_GRANT_TTL_MONTHS = 2;
+
+/** UTC unix seconds for ACL \`expirationDate\` (~N calendar months from now). */
+export function delegationExpiryUnixSeconds(monthsFromNow = DELEGATION_GRANT_TTL_MONTHS): bigint {
+  const expiry = new Date();
+  expiry.setUTCMonth(expiry.getUTCMonth() + monthsFromNow);
+  return BigInt(Math.floor(expiry.getTime() / 1000));
+}
+
+/** Calldata for `ACL.delegateForUserDecryption` (call \`to\` must be ACL proxy). */
+export function encodeAclDelegateForUserDecryptionCalldata(params: {
+  aclProxy: `0x${string}`;
+  delegate: `0x${string}`;
+  confidentialToken: `0x${string}`;
+  expirationDate?: bigint;
+}): `0x${string}` {
+  const expiry = params.expirationDate ?? ACL_PERMANENT_DELEGATION_EXPIRY_UINT64;
+  const cfg = delegateForUserDecryptionContract(
+    params.aclProxy,
+    params.delegate,
+    params.confidentialToken,
+    expiry,
+  );
+  return encodeFunctionData({
+    abi: cfg.abi,
+    functionName: cfg.functionName,
+    args: cfg.args as never,
+  });
+}
+
+/** Calldata for `ACL.revokeDelegationForUserDecryption`. */
+export function encodeAclRevokeDelegationForUserDecryptionCalldata(params: {
+  aclProxy: `0x${string}`;
+  delegate: `0x${string}`;
+  confidentialToken: `0x${string}`;
+}): `0x${string}` {
+  const cfg = revokeDelegationContract(params.aclProxy, params.delegate, params.confidentialToken);
+  return encodeFunctionData({
+    abi: cfg.abi,
+    functionName: cfg.functionName,
+    args: cfg.args as never,
+  });
+}
+
+/** Propose delegation grant via Safe Transaction Service (same submission path as Confidential Tx). After execution \`delegator = Safe\`. */
+export async function proposeDelegationGrantSafeTransaction(params: {
+  chainId: number;
+  safeAddress: `0x${string}`;
+  delegateAddress: `0x${string}`;
+  confidentialToken: `0x${string}`;
+  senderAddress: `0x${string}`;
+  expirationDate?: bigint;
+}): Promise<{ safeTxHash: string }> {
+  const aclProxy = getAclProxyForChainId(params.chainId);
+  if (!aclProxy) {
+    throw new Error('ACL proxy is not configured for this chain.');
+  }
+  const data = encodeAclDelegateForUserDecryptionCalldata({
+    aclProxy,
+    delegate: params.delegateAddress,
+    confidentialToken: params.confidentialToken,
+    expirationDate: params.expirationDate ?? delegationExpiryUnixSeconds(),
+  });
+  return proposeSafeTransaction({
+    chainId: params.chainId,
+    safeAddress: params.safeAddress,
+    to: aclProxy,
+    data,
+    senderAddress: params.senderAddress,
+  });
+}
+
+/** Propose delegation revoke via Safe Transaction Service. */
+export async function proposeDelegationRevokeSafeTransaction(params: {
+  chainId: number;
+  safeAddress: `0x${string}`;
+  delegateAddress: `0x${string}`;
+  confidentialToken: `0x${string}`;
+  senderAddress: `0x${string}`;
+}): Promise<{ safeTxHash: string }> {
+  const aclProxy = getAclProxyForChainId(params.chainId);
+  if (!aclProxy) {
+    throw new Error('ACL proxy is not configured for this chain.');
+  }
+  const data = encodeAclRevokeDelegationForUserDecryptionCalldata({
+    aclProxy,
+    delegate: params.delegateAddress,
+    confidentialToken: params.confidentialToken,
+  });
+  return proposeSafeTransaction({
+    chainId: params.chainId,
+    safeAddress: params.safeAddress,
+    to: aclProxy,
+    data,
+    senderAddress: params.senderAddress,
+  });
 }
 
 /** `ACL.allow(balanceHandle, owner)` — grant each Safe owner EOA permission to user-decrypt `confidentialBalanceOf(Safe)` (Safe Wallet balance ACL flow). */

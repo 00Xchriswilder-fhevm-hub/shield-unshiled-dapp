@@ -1,8 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { WalletConnectControl } from '../components/WalletConnectControl';
-import { useAccount, useChainId } from 'wagmi';
+import { useAccount, useChainId, usePublicClient } from 'wagmi';
 import toast from 'react-hot-toast';
 import { Boxes, ArrowRight, Copy, RefreshCw } from 'lucide-react';
 import { getAddress, isAddress } from 'viem';
@@ -14,16 +14,18 @@ import {
   SEPOLIA_CHAIN_ID,
   MAINNET_CHAIN_ID,
   TOKEN_CONFIGS,
+  CONF_TOKEN_ABI,
   getConfTokenAddress,
   getAclProxyForChainId,
   type TokenKey,
 } from '../lib/contracts';
 import { loadLastMultisigSafe, saveLastMultisigSafe, useLastMultisigSafeAddress } from '../lib/lastMultisigSafe';
-import { USER_DECRYPT_DELEGATION_DAYS } from '../lib/fhevmUserDecrypt';
-import { useConfidentialBalanceFor } from '../hooks/useConfidentialBalanceFor';
 import { useAclAllowsBalanceDecrypt } from '../hooks/useAclAllowsBalanceDecrypt';
 import { hasSafeApiKey, proposeBalanceAclAllowTransaction } from '../lib/safeMultisig';
 import { formatAmount, getUserFriendlyErrorMessage } from '../lib/utils';
+import { useZamaSDK } from '@zama-fhe/react-sdk';
+
+const ZERO_BALANCE_HANDLE = '0x' + '0'.repeat(64);
 
 function SafeAssetCard({
   tokenKey,
@@ -33,20 +35,57 @@ function SafeAssetCard({
   safeAddress: `0x${string}`;
 }) {
   const queryClient = useQueryClient();
-  const { address } = useAccount();
+  const { address, isConnected } = useAccount();
   const chainId = useChainId();
+  const publicClient = usePublicClient();
+  const sdk = useZamaSDK();
   const aclOnChain = getAclProxyForChainId(chainId);
   const config = TOKEN_CONFIGS[tokenKey];
   const confToken = getConfTokenAddress(tokenKey);
-  const b = useConfidentialBalanceFor(safeAddress, confToken);
+  const [handle, setHandle] = useState<string | null>(null);
+  const [isLoadingHandle, setIsLoadingHandle] = useState(false);
+  const [decryptedBalance, setDecryptedBalance] = useState<bigint | null>(null);
+  const [isDecrypting, setIsDecrypting] = useState(false);
+  const fetchHandle = useCallback(async (): Promise<void> => {
+    if (!publicClient) {
+      setHandle(null);
+      setDecryptedBalance(null);
+      return;
+    }
+    setIsLoadingHandle(true);
+    try {
+      const result = await publicClient.readContract({
+        address: confToken,
+        abi: CONF_TOKEN_ABI,
+        functionName: 'confidentialBalanceOf',
+        args: [safeAddress],
+      });
+      const h = result as string;
+      const next = h && h !== ZERO_BALANCE_HANDLE ? h : null;
+      setHandle(next);
+      setDecryptedBalance(null);
+    } catch {
+      setHandle(null);
+      setDecryptedBalance(null);
+    } finally {
+      setIsLoadingHandle(false);
+    }
+  }, [publicClient, safeAddress, confToken]);
+
+  useEffect(() => {
+    void fetchHandle();
+  }, [fetchHandle]);
+
+  const hasBalance = Boolean(handle);
+  const walletConnected = Boolean(isConnected && address);
   const signer = address && /^0x[0-9a-fA-F]{40}$/i.test(address) ? (address as `0x${string}`) : undefined;
-  const { data: aclAllowed, isPending, isFetching, refetch: refetchAcl } = useAclAllowsBalanceDecrypt(b.handle, signer);
-  const aclChecking = !!b.handle && !!aclOnChain && !!signer && (isPending || isFetching);
+  const { data: aclAllowed, isPending, isFetching, refetch: refetchAcl } = useAclAllowsBalanceDecrypt(handle, signer);
+  const aclChecking = !!handle && !!aclOnChain && !!signer && (isPending || isFetching);
   const balanceDecryptLocked = aclChecking || aclAllowed !== true;
   const [proposingAcl, setProposingAcl] = useState(false);
 
   const onProposeBalanceAcl = async () => {
-    if (!signer || !b.handle || !aclOnChain) return;
+    if (!signer || !handle || !aclOnChain) return;
     if (!hasSafeApiKey()) {
       toast.error('Set VITE_SAFE_API_KEY in .env (see Safe developer portal), then restart the dev server.');
       return;
@@ -57,7 +96,7 @@ function SafeAssetCard({
       await proposeBalanceAclAllowTransaction({
         chainId,
         safeAddress,
-        balanceHandle: b.handle as `0x${string}`,
+        balanceHandle: handle as `0x${string}`,
         senderAddress: signer,
       });
       toast.success('Proposed on Safe Transaction Service — collect signatures and execute.', { id: t });
@@ -67,6 +106,33 @@ function SafeAssetCard({
       toast.error(getUserFriendlyErrorMessage(e, 'Proposal failed'), { id: t });
     } finally {
       setProposingAcl(false);
+    }
+  };
+
+  const onDecryptBalance = async () => {
+    if (!handle || !walletConnected) return;
+    setIsDecrypting(true);
+    try {
+      await sdk.allow([confToken]);
+      const out = await sdk.userDecrypt([{ handle: handle as `0x${string}`, contractAddress: confToken }]);
+      const valueMap = out as Record<string, bigint | number | string | boolean>;
+      let v = valueMap[handle];
+      if (v === undefined) {
+        const low = handle.toLowerCase();
+        const hit = Object.keys(valueMap).find((k) => k.toLowerCase() === low);
+        if (hit !== undefined) v = valueMap[hit];
+      }
+      if (v !== undefined && v !== null) {
+        const n = typeof v === 'bigint' ? v : BigInt(String(v));
+        setDecryptedBalance(n);
+        toast.success('Balance decrypted');
+      } else {
+        toast.error('Decryption returned no value for this handle.');
+      }
+    } catch (e) {
+      toast.error(getUserFriendlyErrorMessage(e, 'Decrypt failed'));
+    } finally {
+      setIsDecrypting(false);
     }
   };
 
@@ -92,9 +158,9 @@ function SafeAssetCard({
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {b.isLoadingHandle ? (
+          {isLoadingHandle ? (
             <Badge variant="warning">Reading…</Badge>
-          ) : b.hasBalance ? (
+          ) : hasBalance ? (
             !aclOnChain ? (
               <Badge variant="default">ACL unavailable</Badge>
             ) : aclChecking ? (
@@ -110,7 +176,7 @@ function SafeAssetCard({
         </div>
       </div>
 
-      {!b.handle ? (
+      {!handle ? (
         <p className="mt-4 text-xs text-[var(--color-text-secondary)]">
           No confidential balance on this Safe — wrap underlying on{' '}
           <Link className="font-semibold text-[var(--color-primary)] underline underline-offset-2" to="/tokens">
@@ -124,14 +190,14 @@ function SafeAssetCard({
             <div className="text-[10px] font-bold uppercase tracking-wide text-[var(--color-text-tertiary)]">
               Encrypted handle (on-chain ciphertext id)
             </div>
-            <p className="mt-1 break-all font-mono text-[11px] text-[var(--color-text-primary)]">{b.handle}</p>
+            <p className="mt-1 break-all font-mono text-[11px] text-[var(--color-text-primary)]">{handle}</p>
           </div>
           <div className="mt-3 flex flex-wrap gap-2">
-            <Button type="button" variant="secondary" size="sm" className="gap-1.5" onClick={() => void b.refetch()} disabled={b.isLoadingHandle}>
-              <RefreshCw className={`h-3.5 w-3.5 ${b.isLoadingHandle ? 'animate-spin' : ''}`} />
+            <Button type="button" variant="secondary" size="sm" className="gap-1.5" onClick={() => void fetchHandle()} disabled={isLoadingHandle}>
+              <RefreshCw className={`h-3.5 w-3.5 ${isLoadingHandle ? 'animate-spin' : ''}`} />
               Refresh
             </Button>
-            <Button type="button" variant="secondary" size="sm" className="gap-1.5" onClick={() => void copy(b.handle!)}>
+            <Button type="button" variant="secondary" size="sm" className="gap-1.5" onClick={() => void copy(handle)}>
               <Copy className="h-3.5 w-3.5" />
               Copy handle
             </Button>
@@ -143,18 +209,18 @@ function SafeAssetCard({
             <div>
               <div className="text-[10px] font-bold uppercase text-[var(--color-text-tertiary)]">Cleartext (self-decrypt)</div>
               <div className="text-lg font-bold tabular-nums text-[var(--color-text-primary)]">
-                {!b.walletConnected ? (
+                {!walletConnected ? (
                   <span className="text-sm text-[var(--color-text-secondary)]">Connect wallet</span>
-                ) : b.decryptedBalance !== null ? (
-                  `${formatAmount(b.decryptedBalance, config.decimals)} ${config.symbol}`
-                ) : b.hasBalance ? (
+                ) : decryptedBalance !== null ? (
+                  `${formatAmount(decryptedBalance, config.decimals)} ${config.symbol}`
+                ) : hasBalance ? (
                   <span className="text-[var(--color-text-secondary)]">Encrypted</span>
                 ) : (
                   '—'
                 )}
               </div>
             </div>
-            {b.walletConnected && b.handle && !!aclOnChain && (
+            {walletConnected && handle && !!aclOnChain && (
               <Button
                 type="button"
                 variant="primary"
@@ -172,21 +238,20 @@ function SafeAssetCard({
                 Propose ACL for balance
               </Button>
             )}
-            {b.walletConnected && b.handle && (
+            {walletConnected && handle && (
               <Button
                 type="button"
                 size="sm"
-                onClick={() => void b.decrypt()}
-                loading={b.isDecrypting}
+                onClick={() => void onDecryptBalance()}
+                loading={isDecrypting}
                 disabled={
-                  !b.fheReady ||
-                  !b.hasBalance ||
-                  b.isDecrypting ||
+                  !hasBalance ||
+                  isDecrypting ||
                   !aclOnChain ||
                   balanceDecryptLocked
                 }
                 title={
-                  balanceDecryptLocked && b.hasBalance
+                  balanceDecryptLocked && hasBalance
                     ? 'Approve and execute the balance-access proposal first, then try again.'
                     : undefined
                 }
@@ -195,7 +260,7 @@ function SafeAssetCard({
               </Button>
             )}
           </div>
-          {!hasSafeApiKey() && b.handle && !!aclOnChain && (
+          {!hasSafeApiKey() && handle && !!aclOnChain && (
             <p className="mt-3 text-xs text-amber-900/90 dark:text-amber-200/90">
               Add <span className="font-mono">VITE_SAFE_API_KEY</span> to propose balance ACL via the Safe Transaction Service (
               <a
@@ -209,7 +274,7 @@ function SafeAssetCard({
               ).
             </p>
           )}
-          {aclAllowed !== true && b.handle && !!aclOnChain && (
+          {aclAllowed !== true && handle && !!aclOnChain && (
             <p className="mt-3 text-xs leading-relaxed text-[var(--color-text-secondary)]">
               <span className="font-semibold">Balance access</span> is separate from sending tokens (
               <Link to="/transactions" className="font-bold text-[var(--color-primary)] underline underline-offset-2">
@@ -260,7 +325,8 @@ export function AssetsPage() {
           </div>
           <h1 className="text-xl font-bold text-[var(--color-text-primary)]">Safe confidential assets</h1>
           <p className="mt-2 text-sm text-[var(--color-text-secondary)]">
-            Connect as a Safe owner to see ciphertext handles held by your Safe and self-decrypt with EIP-712.
+            Connect as a Safe owner to read on-chain ciphertext handles and decrypt balances with{' '}
+            <span className="font-semibold">@zama-fhe/react-sdk</span> (allow + userDecrypt via RelayerWeb).
           </p>
           <div className="mt-6 flex justify-center">
             <WalletConnectControl size="md" />
@@ -271,17 +337,6 @@ export function AssetsPage() {
           <div className="premium-banner px-4 py-4 sm:px-5">
             <p className="section-kicker">Assets workspace</p>
             <h1 className="mt-1 text-lg font-bold text-[var(--color-text-primary)]">Confidential holdings on your Safe</h1>
-            <p className="mt-1 text-sm text-[var(--color-text-secondary)] max-w-3xl leading-relaxed">
-              Each ERC-7984 asset on the Safe exposes an <span className="font-semibold">encrypted balance handle</span>. Like Safe Wallet, start with{' '}
-              <span className="font-semibold">Propose ACL for balance</span>: that queues a multisig vote so every owner is cleared to decrypt this
-              balance only after signatures meet the Safe threshold and the transaction runs. Then <span className="font-semibold">Decrypt balance</span>{' '}
-              works from your wallet (time-bound EIP-712 step, currently a {USER_DECRYPT_DELEGATION_DAYS}-day window). Spending through the helper lives
-              on{' '}
-              <Link to="/transactions" className="font-bold text-[var(--color-primary)] underline underline-offset-2">
-                Confidential Tx
-              </Link>
-              —a different workflow.
-            </p>
           </div>
 
           {!chainOk && (

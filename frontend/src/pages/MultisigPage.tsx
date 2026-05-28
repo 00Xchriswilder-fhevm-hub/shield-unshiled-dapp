@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAccount, useChainId, useWaitForTransactionReceipt } from 'wagmi';
@@ -44,7 +44,10 @@ import {
   fetchSafeAddressesForOwner,
   fetchSafeMultisigTransactionHistory,
   fetchSafeInfo,
+  fetchSafeTransactionDetails,
   findPendingSafeTxHashByCalldata,
+  findConfidentialTransferHandleInDetails,
+  detailsTargetsConfidentialToken,
   getPendingTransactionsNeedingSignature,
   getSafeTransactionStatus,
   hasSafeApiKey,
@@ -54,9 +57,10 @@ import {
   blockExplorerSafeMultisigHistoryUrl,
   saveStoredSafeTxHash,
 } from '../lib/safeMultisig';
+import { SafeTransactionInspector } from '../components/safe/SafeTransactionInspector';
 import { cn, formatAmount, getUserFriendlyErrorMessage, parseAmount } from '../lib/utils';
-import { useFhevmEncrypt } from '../hooks/useFhevmEncrypt';
-import { useFhevmDecrypt } from '../hooks/useFhevmDecrypt';
+import { encryptResultToSolidityHex } from '../lib/zamaEncryptHex';
+import { useEncrypt, useZamaSDK } from '@zama-fhe/react-sdk';
 import { useMultisigTransferFlow } from '../hooks/useMultisigTransferFlow';
 
 function safeTxBuilderUrl(chainId: number, safeAddress: `0x${string}`): string {
@@ -181,7 +185,7 @@ const HOW_IT_WORKS_STEPS: { title: string; body: React.ReactNode }[] = [
   },
   {
     title: 'Encrypt & fill the form',
-    body: 'Choose token, paste your Safe address, recipient, and amount. Click Encrypt.',
+    body: 'Choose token, paste your Safe address, recipient, and amount. Encrypt uses useEncrypt (RelayerWeb) for the multisig helper contract.',
   },
   {
     title: 'Helper transaction',
@@ -197,7 +201,7 @@ const HOW_IT_WORKS_STEPS: { title: string; body: React.ReactNode }[] = [
   },
   {
     title: 'Optional: verify amount',
-    body: 'On the Safe tx step, use Decrypt handle so owners can see the cleartext amount before signing.',
+    body: 'On the Safe tx step, use Decrypt handle (Zama SDK userDecrypt) so owners can see the cleartext amount before signing.',
   },
 ];
 
@@ -361,8 +365,9 @@ export function MultisigPage({ view = 'transfer' }: { view?: 'transfer' | 'histo
     }
   }, [step3Hash, aclOnChainDone]);
 
-  const { encryptAmount, isEncrypting, isReady: fheReady } = useFhevmEncrypt();
-  const { decryptHandle, isDecrypting, isReady: decryptReady } = useFhevmDecrypt();
+  const sdk = useZamaSDK();
+  const { mutateAsync: encryptAmountRelayer, isPending: isEncrypting } = useEncrypt();
+  const [sdkDecrypting, setSdkDecrypting] = useState(false);
   const {
     allowForSafeMultiSig,
     allowForCustomMultiSigOwners,
@@ -383,8 +388,8 @@ export function MultisigPage({ view = 'transfer' }: { view?: 'transfer' | 'histo
   }, [encrypted?.handle, recipient]);
 
   const onEncrypt = async () => {
-    if (!helperAddress) {
-      toast.error('FHEVM multisig helper is not available on this chain.');
+    if (!helperAddress || !address) {
+      toast.error('Multisig helper is not available or wallet not connected.');
       return;
     }
     let amount: bigint;
@@ -398,26 +403,35 @@ export function MultisigPage({ view = 'transfer' }: { view?: 'transfer' | 'histo
       toast.error('Amount must be greater than zero');
       return;
     }
-    const enc = await encryptAmount(amount, helperAddress);
-    if (!enc?.handles[0]) {
-      toast.error('Encryption failed');
-      return;
-    }
-    setEncrypted({ handle: enc.handles[0], inputProof: enc.inputProof });
-    setStep2Hash(null);
-    setStep3Hash(null);
-    setSafeTxHashInput('');
     try {
-      if (safeOrMultisig.trim() && isAddress(safeOrMultisig.trim())) {
-        clearStoredSafeTxHash(chainId, getAddress(safeOrMultisig.trim()));
+      const raw = await encryptAmountRelayer({
+        values: [{ value: amount, type: 'euint64' }],
+        contractAddress: helperAddress as `0x${string}`,
+        userAddress: address as `0x${string}`,
+      });
+      const { handles, inputProof } = encryptResultToSolidityHex(raw);
+      if (!handles[0]) {
+        toast.error('Encryption failed');
+        return;
       }
-    } catch {
-      /* ignore */
+      setEncrypted({ handle: handles[0], inputProof });
+      setStep2Hash(null);
+      setStep3Hash(null);
+      setSafeTxHashInput('');
+      try {
+        if (safeOrMultisig.trim() && isAddress(safeOrMultisig.trim())) {
+          clearStoredSafeTxHash(chainId, getAddress(safeOrMultisig.trim()));
+        }
+      } catch {
+        /* ignore */
+      }
+      skippedAutoFillHashesRef.current.clear();
+      void queryClient.invalidateQueries({ queryKey: ['safeTxStatus'] });
+      void queryClient.invalidateQueries({ queryKey: ['bestPendingSafeTxHash'] });
+      toast.success('Encrypted. Approve the helper transaction next.');
+    } catch (e) {
+      toast.error(getUserFriendlyErrorMessage(e, 'Encryption failed'));
     }
-    skippedAutoFillHashesRef.current.clear();
-    void queryClient.invalidateQueries({ queryKey: ['safeTxStatus'] });
-    void queryClient.invalidateQueries({ queryKey: ['bestPendingSafeTxHash'] });
-    toast.success('Encrypted. Approve the helper transaction next.');
   };
 
   const onAllowHelper = async () => {
@@ -705,20 +719,30 @@ export function MultisigPage({ view = 'transfer' }: { view?: 'transfer' | 'histo
     refetchInterval: 8000,
   });
 
+  const { data: txDetails, isFetching: txDetailsFetching } = useQuery({
+    queryKey: ['safeTxDetails', chainId, safeTxHashTrimmed.toLowerCase()],
+    queryFn: () => fetchSafeTransactionDetails(chainId, safeTxHashTrimmed),
+    enabled: Boolean(hasSafeApiKey() && hashValid),
+    staleTime: 15_000,
+  });
+
   const handleForDecrypt = useMemo(() => {
     if (encrypted?.handle) return encrypted.handle as `0x${string}`;
+    const fromDetails = findConfidentialTransferHandleInDetails(txDetails);
+    if (fromDetails) return fromDetails;
     if (!txStatus?.calldata) return null;
     return parseConfidentialTransferHandleFromCalldata(txStatus.calldata);
-  }, [encrypted?.handle, txStatus?.calldata]);
+  }, [encrypted?.handle, txDetails, txStatus?.calldata]);
 
   const txCalldataTargetsToken = useMemo(() => {
+    if (detailsTargetsConfidentialToken(txDetails, confToken)) return true;
     if (!txStatus?.to) return true;
     try {
       return getAddress(txStatus.to) === getAddress(confToken);
     } catch {
       return false;
     }
-  }, [txStatus?.to, confToken]);
+  }, [txDetails, txStatus?.to, confToken]);
 
   /** Local encrypt flow skips token check; co-signer path compares Safe tx `to` with selected token. */
   const canDecryptAmount = useMemo(() => {
@@ -732,10 +756,17 @@ export function MultisigPage({ view = 'transfer' }: { view?: 'transfer' | 'histo
     [calldata, txStatus?.calldata]
   );
 
-  const confidentialTransferDecoded = useMemo(
-    () => tryDecodeConfidentialTransferCalldata(calldataForDisplay),
-    [calldataForDisplay]
-  );
+  const confidentialTransferDecoded = useMemo(() => {
+    const fromDisplay = tryDecodeConfidentialTransferCalldata(calldataForDisplay);
+    if (fromDisplay) return fromDisplay;
+    const handle = findConfidentialTransferHandleInDetails(txDetails);
+    if (!handle) return null;
+    for (const action of txDetails?.actions ?? []) {
+      const decoded = tryDecodeConfidentialTransferCalldata(action.calldata);
+      if (decoded) return decoded;
+    }
+    return null;
+  }, [calldataForDisplay, txDetails]);
 
   /**
    * Hash field + sessionStorage can still reference the last executed tx. When this session has new
@@ -763,11 +794,6 @@ export function MultisigPage({ view = 'transfer' }: { view?: 'transfer' | 'histo
   useEffect(() => {
     setDecryptedAmountPreview(null);
   }, [handleForDecrypt, confToken]);
-
-  const verifiedAmount = useCallback(async () => {
-    if (!handleForDecrypt) return undefined;
-    return decryptHandle(handleForDecrypt, confToken);
-  }, [handleForDecrypt, confToken, decryptHandle]);
 
   useEffect(() => {
     const key = safeAddrForLink?.toLowerCase() ?? '';
@@ -1120,9 +1146,7 @@ export function MultisigPage({ view = 'transfer' }: { view?: 'transfer' | 'histo
             )}
             {cosignerOnlyMode && (
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 rounded-none border border-emerald-200 bg-emerald-50/60 px-3 py-2.5 text-[11px] text-[var(--color-text-secondary)]">
-                <span>
-                  <span className="font-semibold text-[var(--color-text-primary)]">Co-signer mode:</span> sign or execute using the Safe Transaction Service only — no encrypt / helper / ACL in this browser (first owner already did that on-chain).
-                </span>
+                <span className="font-semibold text-[var(--color-text-primary)]">Co-signer mode</span>
                 <Button
                   type="button"
                   size="sm"
@@ -1160,7 +1184,7 @@ export function MultisigPage({ view = 'transfer' }: { view?: 'transfer' | 'histo
                     </div>
                     <div>
                       <h3 className="text-lg font-bold text-[var(--color-text-on-primary)]">1 · Encrypt amount</h3>
-                      <p className="text-[var(--color-text-on-primary)]/80 text-xs mt-0.5">FHE input bound to the Zama multisig helper contract</p>
+                      <p className="text-[var(--color-text-on-primary)]/80 text-xs mt-0.5">useEncrypt → multisig helper (RelayerWeb)</p>
                     </div>
                   </div>
                 </div>
@@ -1282,7 +1306,7 @@ export function MultisigPage({ view = 'transfer' }: { view?: 'transfer' | 'histo
                 <Button
                   type="button"
                   onClick={() => onEncrypt()}
-                  disabled={!fheReady || isEncrypting || !multisigSupported}
+                  disabled={!address || isEncrypting || !multisigSupported}
                   loading={isEncrypting}
                 >
                   <KeyRound className="h-4 w-4" /> Encrypt
@@ -1458,43 +1482,31 @@ export function MultisigPage({ view = 'transfer' }: { view?: 'transfer' | 'histo
                         {confidentialTransferDecoded.encryptedAmountHandle.slice(-12)}
                       </span>
                     </p>
-                    <p className="text-[10px] leading-snug text-[var(--color-text-tertiary)]">
-                      Values stay confidential on-chain; use Decrypt below only when the token matches the Safe tx target.
-                      MultiSend or other batched calls cannot be summarized here — rely on hex or Safe web.
-                    </p>
                   </div>
                 )}
                 {calldataForDisplay || cosignerOnlyMode || resumeSafeStepUi ? (
                   <div className="space-y-4">
-                    {calldataForDisplay && (
+                    {(hashValid || calldataForDisplay) && (
                       <>
-                        <div className="flex flex-wrap gap-2">
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="secondary"
-                            onClick={() => copy(calldataForDisplay, 'Calldata')}
+                        <SafeTransactionInspector
+                          details={txDetails}
+                          chainId={chainId}
+                          loading={Boolean(hashValid && txDetailsFetching && !txDetails)}
+                        />
+                        {safeAddrForLink ? (
+                          <a
+                            href={safeTxBuilderUrl(chainId, safeAddrForLink)}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 text-xs font-bold text-[var(--color-primary)] hover:underline"
                           >
-                            <Copy className="h-3.5 w-3.5" /> Copy calldata
-                          </Button>
-                          {safeAddrForLink && (
-                            <a
-                              href={safeTxBuilderUrl(chainId, safeAddrForLink)}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="inline-flex items-center gap-1 rounded-none border-2 border-[var(--color-border-light)] bg-[var(--color-bg-white)] px-3 py-1.5 text-xs font-bold text-[var(--color-text-primary)] hover:bg-[var(--color-bg-light)]"
-                            >
-                              Open Safe (backup) <ExternalLink className="h-3.5 w-3.5" />
-                            </a>
-                          )}
-                        </div>
-                        <pre className="text-[11px] bg-[var(--color-bg-white)] border border-[var(--color-border-light)] rounded-none p-3 overflow-x-auto whitespace-pre-wrap break-all font-mono text-[var(--color-text-primary)]">
-                          {calldataForDisplay}
-                        </pre>
+                            Open in Safe web <ExternalLink className="h-3.5 w-3.5" />
+                          </a>
+                        ) : null}
                       </>
                     )}
 
-                    {cosignerOnlyMode && !calldataForDisplay && (
+                    {cosignerOnlyMode && !calldataForDisplay && !txDetails && (
                       <p className="text-xs text-[var(--color-text-secondary)] rounded-none border border-[var(--color-border-light)] bg-[var(--color-bg-white)] px-3 py-2 leading-relaxed">
                         Enter the Safe tx hash below (or use auto-fill when available). We load calldata from the Safe Transaction Service so you can verify the amount before signing.
                       </p>
@@ -1543,10 +1555,9 @@ export function MultisigPage({ view = 'transfer' }: { view?: 'transfer' | 'histo
                           </p>
                         )}
 
-                        {hashValid && txStatus && !txCalldataTargetsToken && (
+                        {hashValid && txStatus && !txCalldataTargetsToken && !txDetails?.isBatch && (
                           <p className="text-[11px] text-[var(--color-text-primary)] bg-[var(--color-warning-bg)] border border-[var(--color-border-light)] rounded-none px-3 py-2">
-                            This Safe transaction calls <span className="font-mono">{txStatus.to}</span>, which does not match the confidential token selected above (
-                            <span className="font-mono">{confToken}</span>). Switch the token in step 1 so decrypt and verification use the correct contract.
+                            This Safe transaction does not target <span className="font-mono">{confToken}</span>. Switch the token in step 1 if you need to decrypt a confidential transfer amount.
                           </p>
                         )}
 
@@ -1709,9 +1720,9 @@ export function MultisigPage({ view = 'transfer' }: { view?: 'transfer' | 'histo
                   </p>
                 )}
 
-                {hashValid && txStatus?.calldata && !handleForDecrypt && (
-                  <p className="text-[11px] text-[var(--color-text-primary)] bg-[var(--color-warning-bg)] border border-[var(--color-border-light)] rounded-none px-3 py-2">
-                    This Safe transaction&apos;s calldata is not a <span className="font-mono">confidentialTransfer</span> we can parse, or it targets a different ABI. You can still sign after reviewing the hex above.
+                {hashValid && txDetails && !handleForDecrypt && txDetails.actions.length > 0 && (
+                  <p className="text-[11px] text-[var(--color-text-secondary)] border border-[var(--color-border-light)] rounded-none px-3 py-2 bg-[var(--color-bg-white)]">
+                    No <span className="font-mono">confidentialTransfer</span> in this transaction — expand actions above to review each call before signing.
                   </p>
                 )}
 
@@ -1737,18 +1748,35 @@ export function MultisigPage({ view = 'transfer' }: { view?: 'transfer' | 'histo
                         variant="ghost"
                         className="shadow-md border border-[var(--color-border-light)] bg-[var(--color-bg-white)] hover:bg-[var(--color-bg-light)]"
                         onClick={async () => {
+                          if (!handleForDecrypt || !canDecryptAmount) return;
+                          setSdkDecrypting(true);
                           try {
-                            const v = await verifiedAmount();
-                            if (v !== null && v !== undefined) {
-                              setDecryptedAmountPreview(v);
+                            await sdk.allow([confToken]);
+                            const out = await sdk.userDecrypt([
+                              { handle: handleForDecrypt, contractAddress: confToken },
+                            ]);
+                            const valueMap = out as Record<string, bigint | number | string | boolean>;
+                            let v = valueMap[handleForDecrypt];
+                            if (v === undefined) {
+                              const key = handleForDecrypt.toLowerCase();
+                              const k = Object.keys(valueMap).find((h) => h.toLowerCase() === key);
+                              if (k !== undefined) v = valueMap[k];
+                            }
+                            if (v !== undefined && v !== null) {
+                              const bigintVal = typeof v === 'bigint' ? v : BigInt(String(v));
+                              setDecryptedAmountPreview(bigintVal);
                               toast.success('Amount decrypted');
+                            } else {
+                              toast.error('Could not read decrypted amount from SDK response.');
                             }
                           } catch (e) {
                             toast.error(getUserFriendlyErrorMessage(e, 'Decrypt failed'));
+                          } finally {
+                            setSdkDecrypting(false);
                           }
                         }}
-                        disabled={!decryptReady || isDecrypting || !canDecryptAmount}
-                        loading={isDecrypting}
+                        disabled={!address || sdkDecrypting || !canDecryptAmount}
+                        loading={sdkDecrypting}
                       >
                         Decrypt handle
                       </Button>

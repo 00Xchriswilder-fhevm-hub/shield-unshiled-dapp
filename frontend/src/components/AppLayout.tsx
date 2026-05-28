@@ -1,35 +1,42 @@
 import React, { useEffect, useState } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
+import type { LucideIcon } from 'lucide-react';
 import { WalletConnectControl } from './WalletConnectControl';
-import { Boxes, ClipboardList, Coins, History, Home, Menu, Shield, Sparkles, X } from 'lucide-react';
+import { Boxes, ClipboardList, FileSignature, History, Home, Menu, Shield, Sparkles, X } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { usePersistedSafePendingCount } from '../hooks/useSafePendingSignatures';
 import { ThemeModeToggle } from './ThemeModeToggle';
 import { PoweredBySafeZama } from './PoweredBySafeZama';
 
-const NAV = [
+type NavItem =
+  | { to: string; label: string; icon: LucideIcon }
+  | { to: string; label: string; iconImgSrc: string };
+
+const NAV: NavItem[] = [
   { to: '/', label: 'Overview', icon: Home },
   { to: '/assets', label: 'Assets', icon: Boxes },
   { to: '/pending-transactions', label: 'Transactions', icon: ClipboardList },
-  { to: '/transactions', label: 'Confidential Tx', icon: Shield },
+  { to: '/transactions', label: 'Confidential Tx', icon: FileSignature },
   { to: '/safe-history', label: 'Safe History', icon: History },
-  { to: '/tokens', label: 'Shield · Unshield', icon: Coins },
-] as const;
+  { to: '/tokens', label: 'Shield · Unshield', icon: Shield },
+  {
+    to: '/delegated-decrypt',
+    label: 'Delegate decryption',
+    iconImgSrc: '/approval-delegation-off-outline.svg',
+  },
+];
 
 function SidebarNavLink({
-  to,
-  label,
-  icon: Icon,
+  item,
   badgeCount,
   onNavigate,
 }: {
-  to: string;
-  label: string;
-  icon: typeof Home;
+  item: NavItem;
   badgeCount?: number;
   /** Close mobile drawer after navigation */
   onNavigate?: () => void;
 }) {
+  const { to, label } = item;
   const location = useLocation();
   const active =
     to === '/' ? location.pathname === '/' : location.pathname === to || location.pathname.startsWith(`${to}/`);
@@ -49,13 +56,27 @@ function SidebarNavLink({
           : 'text-[var(--muted-foreground)] hover:bg-[var(--primary)] hover:text-[var(--primary-foreground)]'
       )}
     >
-      <Icon
-        className={cn(
-          'h-5 w-5 shrink-0 text-current',
-          !active && 'opacity-[0.92] group-hover/nav:opacity-100'
-        )}
-        aria-hidden
-      />
+      {'iconImgSrc' in item ? (
+        <img
+          src={item.iconImgSrc}
+          alt=""
+          width={20}
+          height={20}
+          className={cn(
+            'h-5 w-5 shrink-0 object-contain',
+            !active && 'opacity-[0.92] group-hover/nav:opacity-100'
+          )}
+          aria-hidden
+        />
+      ) : (
+        <item.icon
+          className={cn(
+            'h-5 w-5 shrink-0 text-current',
+            !active && 'opacity-[0.92] group-hover/nav:opacity-100'
+          )}
+          aria-hidden
+        />
+      )}
       <span className="min-w-0 flex-1 truncate">{label}</span>
       {showBadge && (
         <span className="inline-flex min-h-[1.25rem] min-w-[1.25rem] shrink-0 items-center justify-center rounded-none bg-[var(--destructive)] px-1.5 text-[10px] font-bold tabular-nums text-white">
@@ -110,9 +131,7 @@ function SidebarInterior({
         {NAV.map((item) => (
           <SidebarNavLink
             key={item.to}
-            to={item.to}
-            label={item.label}
-            icon={item.icon}
+            item={item}
             badgeCount={item.to === '/pending-transactions' ? pendingSafeSigCount : undefined}
             onNavigate={onNavigate}
           />

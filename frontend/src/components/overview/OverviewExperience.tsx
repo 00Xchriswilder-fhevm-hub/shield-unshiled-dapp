@@ -170,36 +170,57 @@ function SvgThreshold({ active }: { active: boolean }) {
   );
 }
 
-export function OverviewExperience() {
+export function OverviewExperience({ embedded }: { embedded?: boolean }) {
   const [tab, setTab] = useState(0);
 
   return (
-    <section className="mt-10 space-y-6">
+    <section className={embedded ? 'mt-0 space-y-6' : 'mt-10 space-y-6'} id={embedded ? 'shield-unshield-test-drive' : undefined}>
       <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="premium-chip inline-flex items-center gap-2 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider">
             <Shield className="h-3.5 w-3.5" aria-hidden />
-            Interactive overview
+            {embedded ? 'Test drive' : 'Interactive overview'}
           </p>
-          <h2 className="section-title mt-3 text-2xl sm:text-3xl">How confidentiality sits inside your treasury UI</h2>
-          <p className="mt-2 max-w-3xl text-[15px] leading-relaxed text-[var(--color-text-secondary)]">
-            Pick a lens — same product surface covers wrapping into ERC-7984, hiding amounts from observers, and preserving Safe threshold workflows before anything reaches chain execution.
-          </p>
+          <h2 className="section-title mt-3 text-2xl sm:text-3xl">
+            {embedded ? 'Explore the lifecycle interactively' : 'How confidentiality sits inside your treasury UI'}
+          </h2>
+          {!embedded ? (
+            <p className="mt-2 max-w-3xl text-[15px] leading-relaxed text-[var(--color-text-secondary)]">
+              Pick a lens — same product surface covers wrapping into ERC-7984, hiding amounts from observers, and
+              preserving Safe threshold workflows before anything reaches chain execution.
+            </p>
+          ) : (
+            <p className="mt-2 max-w-3xl text-[14px] leading-relaxed text-[var(--color-text-secondary)]">
+              Step through wrapping, privacy, and Safe signing — scroll down when you&apos;re ready to shield or unwrap
+              for real.
+            </p>
+          )}
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Link
-            to="/tokens"
-            className="rounded-none border border-[var(--color-border-light)] bg-[var(--color-bg-white)] px-3 py-2 text-xs font-bold text-[var(--color-text-primary)] hover:bg-[var(--color-bg-light)]"
-          >
-            Tokens · Shield / Unshield
-          </Link>
-          <Link
-            to="/transactions"
-            className="rounded-none border border-[var(--color-primary)] bg-[var(--color-primary)] px-3 py-2 text-xs font-bold text-[var(--primary-foreground)]"
-          >
-            Confidential Tx
-          </Link>
-        </div>
+        {!embedded ? (
+          <div className="flex flex-wrap gap-2">
+            <Link
+              to="/tokens"
+              className="rounded-none border border-[var(--color-border-light)] bg-[var(--color-bg-white)] px-3 py-2 text-xs font-bold text-[var(--color-text-primary)] hover:bg-[var(--color-bg-light)]"
+            >
+              Tokens · Shield / Unshield
+            </Link>
+            <Link
+              to="/transactions"
+              className="rounded-none border border-[var(--color-primary)] bg-[var(--color-primary)] px-3 py-2 text-xs font-bold text-[var(--primary-foreground)]"
+            >
+              Confidential Tx
+            </Link>
+          </div>
+        ) : (
+          <div className="flex flex-wrap gap-2 sm:justify-end">
+            <Link
+              to="/transactions"
+              className="rounded-none border border-[var(--color-primary)] bg-[var(--color-primary)] px-3 py-2 text-xs font-bold text-[var(--primary-foreground)]"
+            >
+              Continue to Confidential Tx
+            </Link>
+          </div>
+        )}
       </div>
 
       <div className="premium-panel overflow-hidden">
